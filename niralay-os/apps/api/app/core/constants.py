@@ -169,6 +169,9 @@ class ReservationSource(str, Enum):
     OTA = "ota"
     CORPORATE = "corporate"
     AGENT = "agent"
+    # ── Public booking channels (extensible) ──────────────────────────────
+    WEBSITE = "website"      # Resort public website
+    # Future: MOBILE = "mobile"  (owner/guest app)
 
 
 class BillStatus(str, Enum):

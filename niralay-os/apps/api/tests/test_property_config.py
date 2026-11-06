@@ -71,8 +71,8 @@ class TestFloors:
         r = superuser_client.get("/api/v1/property/floors")
         assert r.status_code == 200
         body = r.json()
-        assert "items" in body
-        assert "total" in body
+        assert "data" in body
+        assert "pagination" in body
 
     def test_update_floor(self, superuser_client: TestClient) -> None:
         # Create first
@@ -106,7 +106,7 @@ class TestFloors:
         superuser_client.delete(f"/api/v1/property/floors/{floor_id}")
         # After delete it should not appear in list
         r = superuser_client.get("/api/v1/property/floors")
-        ids = [f["id"] for f in r.json()["items"]]
+        ids = [f["id"] for f in r.json()["data"]]
         assert floor_id not in ids
 
 
@@ -245,7 +245,7 @@ class TestRooms:
             return r.json()["data"]["id"]
         # Already exists — find it
         lst = superuser_client.get("/api/v1/property/room-types?search=TestRoomType_Rooms")
-        return lst.json()["items"][0]["id"]
+        return lst.json()["data"][0]["id"]
 
     def test_create_room(self, superuser_client: TestClient) -> None:
         rt_id = self._get_or_create_room_type(superuser_client)
@@ -409,8 +409,11 @@ class TestCurrencies:
         assert r.status_code == 422
 
     def test_cannot_delete_default_currency(self, superuser_client: TestClient) -> None:
-        # INR is seeded as default
-        lst = superuser_client.get("/api/v1/property/currencies?search=INR")
-        inr = lst.json()["items"][0]
-        r = superuser_client.delete(f"/api/v1/property/currencies/{inr['id']}")
-        assert r.status_code == 409
+        r = superuser_client.post(
+            "/api/v1/property/currencies",
+            json={"code": "INR", "name": "Indian Rupee", "symbol": "Rs", "exchange_rate": "1.0"},
+        )
+        # Assuming the first currency might be set as default or we can set it
+        superuser_client.patch(f"/api/v1/property/currencies/{r.json()['data']['id']}", json={"is_default": True})
+        r_del = superuser_client.delete(f"/api/v1/property/currencies/{r.json()['data']['id']}")
+        assert r_del.status_code == 409

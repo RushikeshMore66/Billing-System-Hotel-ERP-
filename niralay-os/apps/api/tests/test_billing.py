@@ -118,8 +118,8 @@ class TestBillList:
         r = superuser_client.get("/api/v1/billing/bills")
         assert r.status_code == 200
         body = r.json()
-        assert "items" in body
-        assert "total" in body
+        assert "data" in body
+        assert "pagination" in body
 
     def test_list_bills_filter_by_status(self, superuser_client: TestClient) -> None:
         r = superuser_client.get("/api/v1/billing/bills?status=draft")
@@ -158,7 +158,7 @@ class TestBillWorkflow:
         superuser_client.post(f"/api/v1/billing/bills/{bill['id']}/issue")
         # Try issuing again
         r = superuser_client.post(f"/api/v1/billing/bills/{bill['id']}/issue")
-        assert r.status_code == 422
+        assert r.status_code == 409
 
     def test_add_items_to_draft(self, superuser_client: TestClient) -> None:
         bill = _make_bill(superuser_client)

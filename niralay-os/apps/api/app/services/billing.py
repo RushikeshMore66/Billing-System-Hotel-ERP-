@@ -145,6 +145,7 @@ class BillingService:
         self._recalculate_items(bill, data.items)
 
         self.db.flush()
+        self.db.expire(bill)
         return bill
 
     def add_items(self, bill_id: int, items: list[BillItemCreate]) -> Bill:
@@ -171,6 +172,7 @@ class BillingService:
         ] + items
         self._recalculate_items(bill, all_items_data)
         self.db.flush()
+        self.db.expire(bill)
         return self.get(bill_id)
 
     def issue_bill(self, bill_id: int) -> Bill:
@@ -188,6 +190,7 @@ class BillingService:
             )
         bill.status = "issued"
         self.db.flush()
+        self.db.expire(bill)
         return bill
 
     def record_payment(
@@ -266,6 +269,7 @@ class BillingService:
         bill.voided_by = voided_by
         bill.is_active = False
         self.db.flush()
+        self.db.expire(bill)
         return bill
 
     def update(self, bill_id: int, data: BillUpdate) -> Bill:
@@ -274,6 +278,7 @@ class BillingService:
         for key, value in update_data.items():
             setattr(bill, key, value)
         self.db.flush()
+        self.db.expire(bill)
         return bill
 
     # ── Internal ─────────────────────────────────────────────────────────────

@@ -138,13 +138,13 @@ class InventoryItem(AuditMixin, Base):
         Integer,
         ForeignKey("inventory_categories.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
+        # index handled by explicit Index in __table_args__ below
     )
     location_id: Mapped[Optional[int]] = mapped_column(
         Integer,
         ForeignKey("store_locations.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
+        # index handled by explicit Index in __table_args__ below
     )
 
     # Measurement
@@ -247,12 +247,15 @@ class InventoryItem(AuditMixin, Base):
                 return "low"
         return "ok"
 
+
     __table_args__ = (
         UniqueConstraint("sku", name="uq_inventory_items_sku"),
         Index("ix_inventory_items_name", "name"),
         Index("ix_inventory_items_item_type", "item_type"),
         Index("ix_inventory_items_category_id", "category_id"),
+        Index("ix_inventory_items_location_id", "location_id"),
     )
+
 
 
 # ---------------------------------------------------------------------------
@@ -283,12 +286,14 @@ class StockMovement(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
+
     item_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("inventory_items.id", ondelete="RESTRICT"),
         nullable=False,
-        index=True,
+        # index handled by explicit Index in __table_args__ below
     )
+
     movement_type: Mapped[str] = mapped_column(
         String(20),
         nullable=False,

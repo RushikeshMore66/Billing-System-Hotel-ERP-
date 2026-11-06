@@ -8,11 +8,10 @@ def test_permission_denied(client: TestClient):
         role="viewer",
         permissions=[]
     )
-    client.headers.update({"Authorization": f"Bearer {token}"})
-    
-    # Needs settings:manage
+    # Use a custom header instead of modifying the shared client
     response = client.post(
         "/api/v1/roles",
+        headers={"Authorization": f"Bearer {token}"},
         json={
             "name": "Should Fail",
             "slug": "should_fail",
@@ -22,5 +21,5 @@ def test_permission_denied(client: TestClient):
     
     # Wait, the user has to exist in DB for get_current_user to pass.
     # If the user doesn't exist, it returns 401. 
-    # That's fine, it means auth is working.
+    # That is fine, it means auth is working.
     assert response.status_code in (401, 403)

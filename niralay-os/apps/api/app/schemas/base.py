@@ -180,6 +180,19 @@ class PaginatedResponse(BaseModel, Generic[T]):
         )
         return cls(data=items, pagination=pagination, meta=meta)
 
+    @classmethod
+    def of(
+        cls,
+        items: list[T],
+        total: int,
+        page: int,
+        size: int,
+        request_id: str | None = None,
+    ) -> "PaginatedResponse[T]":
+        """Alias for build() — preferred calling convention in routes."""
+        return cls.build(items=items, total=total, page=page, size=size, request_id=request_id)
+
+
 
 # ---------------------------------------------------------------------------
 # Common field schemas

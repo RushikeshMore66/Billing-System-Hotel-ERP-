@@ -79,9 +79,11 @@ def override_get_db() -> Generator[Session, None, None]:
 def create_test_tables():
     """Create all tables in the SQLite test database once per session.
 
-    The stale DB file was already deleted at module import time, so
-    create_all() always starts from a blank slate.
+    Drops all tables first to ensure a clean slate.  This prevents the
+    ``index already exists`` OperationalError that occurs when SQLite
+    StaticPool retains schema state between pytest runs in the same process.
     """
+    Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
     Base.metadata.drop_all(bind=_test_engine)
@@ -171,3 +173,12 @@ def superuser_client(client: TestClient, superuser: User) -> TestClient:
     )
     client.headers.update({"Authorization": f"Bearer {token}"})
     return client
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiters():
+    """Public rate-limit state is per-process; isolate tests from each other."""
+    from app.middleware.rate_limit import public_booking_limiter, public_read_limiter
+    public_read_limiter.reset()
+    public_booking_limiter.reset()
+    yield

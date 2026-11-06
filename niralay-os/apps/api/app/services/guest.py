@@ -32,3 +32,8 @@ class GuestService:
         for key, value in update_data.items():
             setattr(guest, key, value)
         return self.repo.save(guest)
+
+    def delete_guest(self, guest_id: int) -> None:
+        guest = self.get_guest(guest_id)
+        # Note: In a real system, you'd check for active reservations before deleting
+        self.repo.delete(guest)

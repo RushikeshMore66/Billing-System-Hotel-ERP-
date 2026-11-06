@@ -28,6 +28,9 @@ from app.api.v1.expenses import router as expenses_router
 from app.api.v1.billing import router as billing_router
 from app.api.v1.uploads import router as uploads_router
 
+# ---- Milestone 1: Public Booking API ----
+from app.api.v1.public import router as public_router
+
 settings = get_settings()
 
 api_router = APIRouter(prefix=settings.API_PREFIX)
@@ -59,3 +62,6 @@ api_router.include_router(inventory_router)
 api_router.include_router(expenses_router)
 api_router.include_router(billing_router)
 api_router.include_router(uploads_router)
+
+# ---- Milestone 1: Public Booking API (unauthenticated) ----
+api_router.include_router(public_router)

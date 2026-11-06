@@ -55,3 +55,13 @@ def update_guest(
     svc = GuestService(db)
     guest = svc.update_guest(guest_id, data)
     return SuccessResponse.of(data=guest, message="Guest updated successfully")
+
+@router.delete("/{guest_id}", response_model=SuccessResponse[None])
+def delete_guest(
+    guest_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> SuccessResponse[None]:
+    svc = GuestService(db)
+    svc.delete_guest(guest_id)
+    return SuccessResponse.of(data=None, message="Guest deleted successfully")

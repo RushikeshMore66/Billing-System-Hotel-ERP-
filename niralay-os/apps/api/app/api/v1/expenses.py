@@ -115,6 +115,21 @@ def create_expense(
     return SuccessResponse.of(data=svc.create(data), message="Expense created successfully")
 
 
+@router.get("/summary", response_model=SuccessResponse[dict])
+def get_expense_summary(
+    year: int | None = None,
+    month: int | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> SuccessResponse[dict]:
+    import datetime
+    now = datetime.datetime.now()
+    y = year or now.year
+    m = month or now.month
+    svc = ExpenseService(db)
+    return SuccessResponse.of(data=svc.get_monthly_totals(y, m))
+
+
 @router.get("/{expense_id}", response_model=SuccessResponse[ExpenseOut])
 def get_expense(
     expense_id: int,

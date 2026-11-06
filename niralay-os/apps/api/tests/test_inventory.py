@@ -143,8 +143,8 @@ class TestInventoryItems:
         r = superuser_client.get("/api/v1/inventory/items")
         assert r.status_code == 200
         body = r.json()
-        assert "items" in body
-        assert "total" in body
+        assert "data" in body
+        assert "pagination" in body
 
     def test_list_items_with_search(self, superuser_client: TestClient) -> None:
         r = superuser_client.get("/api/v1/inventory/items?search=Rice")
@@ -253,6 +253,6 @@ class TestStockMovements:
         r = superuser_client.get(f"/api/v1/inventory/items/{item_id}/movements")
         assert r.status_code == 200
         body = r.json()
-        assert "items" in body
+        assert "data" in body
         # Should have at least the opening movement
-        assert body["total"] >= 1
+        assert body["pagination"]["total"] >= 1

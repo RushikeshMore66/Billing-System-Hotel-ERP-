@@ -201,6 +201,7 @@ class MenuModifierRepository(BaseRepository[MenuModifier]):
         for opt in options_data:
             self.db.add(MenuModifierOption(modifier_id=modifier.id, **opt))
         self.db.flush()
+        self.db.expire(modifier)
 
 
 # ---------------------------------------------------------------------------
