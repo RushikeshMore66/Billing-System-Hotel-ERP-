@@ -157,7 +157,7 @@ export default function FinancePage() {
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                 <XAxis dataKey="month" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                 <YAxis tickFormatter={(v) => fmt(v)} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
-                <Tooltip formatter={(v: number) => [fmt(v), ""]} />
+                <Tooltip formatter={(v) => [fmt(Number(v)), ""]} />
                 <Bar dataKey="hotel" fill="#155E4B" name="Hotel" radius={[3, 3, 0, 0]} />
                 <Bar dataKey="restaurant" fill="#A7D3C5" name="Restaurant" radius={[3, 3, 0, 0]} />
               </BarChart>
@@ -199,7 +199,7 @@ export default function FinancePage() {
                   axisLine={false}
                 />
                 <YAxis tickFormatter={(v) => fmt(v)} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
-                <Tooltip formatter={(v: number) => [fmt(v), ""]} />
+                <Tooltip formatter={(v) => [fmt(Number(v)), ""]} />
                 <Area type="monotone" dataKey="inflow" stroke="#155E4B" fill="url(#inGrad)" strokeWidth={2} name="Revenue" />
                 <Area type="monotone" dataKey="outflow" stroke="#DC2626" fill="url(#outGrad)" strokeWidth={1.5} strokeDasharray="4 3" name="Expenses" />
               </AreaChart>

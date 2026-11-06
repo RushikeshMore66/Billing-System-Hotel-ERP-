@@ -187,7 +187,7 @@ export default function ReservationsPage() {
 
         {/* Pagination */}
         <div className="flex items-center justify-between px-5 py-3 border-t border-border">
-          <p className="text-sm text-text-secondary">Showing {filtered.length} of {reservations.length} reservations</p>
+          <p className="text-sm text-text-secondary">Showing {reservations.length} reservations</p>
           <div className="flex items-center gap-1">
             {[1, 2, 3].map((p) => (
               <button key={p} className={`w-8 h-8 rounded-lg text-sm font-medium transition-colors ${p === 1 ? "bg-primary text-white" : "text-text-secondary hover:bg-background"}`}>{p}</button>

@@ -267,7 +267,7 @@ export default function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis dataKey="day" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis tickFormatter={(v) => fmt(v)} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
-                  <Tooltip formatter={(v: number) => [fmt(v), ""]} />
+                  <Tooltip formatter={(v) => [fmt(Number(v)), ""]} />
                   <Area type="monotone" dataKey="revenue" stroke="#155E4B" fill="url(#revGrad)" strokeWidth={2} name="This Week" />
                   <Area type="monotone" dataKey="last_week" stroke="#ABB9CF" fill="none" strokeDasharray="4 4" strokeWidth={1.5} name="Last Week" />
                 </AreaChart>
@@ -293,7 +293,7 @@ export default function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis tickFormatter={(v) => fmt(v)} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
-                  <Tooltip formatter={(v: number) => [fmt(v), ""]} />
+                  <Tooltip formatter={(v) => [fmt(Number(v)), ""]} />
                   <Bar dataKey="hotel" fill="#155E4B" name="Hotel" radius={[3, 3, 0, 0]} />
                   <Bar dataKey="restaurant" fill="#A7D3C5" name="Restaurant" radius={[3, 3, 0, 0]} />
                 </BarChart>
@@ -312,7 +312,7 @@ export default function DashboardPage() {
         {/* Today's reservations */}
         <div className="lg:col-span-2 ndl-card overflow-hidden">
           <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-            <h3 className="font-semibold text-text-primary text-sm">Today's Reservations</h3>
+            <h3 className="font-semibold text-text-primary text-sm">Today&apos;s Reservations</h3>
             <span className="text-xs text-text-secondary">
               {data?.today_reservations?.length ?? 0} records
             </span>
