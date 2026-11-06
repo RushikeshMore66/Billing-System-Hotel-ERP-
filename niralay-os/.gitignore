@@ -38,3 +38,12 @@ Thumbs.db
 
 logs/
 *.log
+
+# Databases, uploads and backups
+*.db
+*.sqlite3
+apps/api/uploads/
+backups/
+*.dump
+.env.*
+!.env.example
