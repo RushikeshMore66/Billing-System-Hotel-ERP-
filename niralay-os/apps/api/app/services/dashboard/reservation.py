@@ -1,17 +1,21 @@
 """
 Reservation widget service for NiralayOS Dashboard.
 
-Data source: audit_logs LOGIN events are used as a proxy.
-Replace with Reservation model queries once Sprint 3 is complete.
+Data source: the real Reservation table (via services.dashboard.metrics),
+the same queries the Reservations screen and Night Summary use.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.repositories.dashboard import DashboardRepository
+from sqlalchemy import select
+
+from app.core.constants import ReservationStatus
+from app.models.reservation import Reservation
+from app.services.dashboard import metrics
 from app.schemas.dashboard import (
     DashboardReservation,
     KPIReservation,
@@ -26,7 +30,7 @@ class ReservationService:
     """Business logic for the Reservation widget."""
 
     def __init__(self, db: Session) -> None:
-        self._repo = DashboardRepository(db)
+        self._db = db
 
     def get_widget(self) -> ReservationWidget:
         kpi = self.get_kpi()
@@ -35,102 +39,56 @@ class ReservationService:
         return ReservationWidget(kpi=kpi, today_reservations=today_res, trend=trend)
 
     def get_kpi(self) -> KPIReservation:
-        """
-        Derive reservation-like counts from today's audit events.
-
-        Mappings:
-          - LOGIN success → today check-in equivalent
-          - LOGOUT        → today check-out equivalent
-          - USER_CREATED  → new reservation equivalent
-        """
-        today = self._repo.get_audit_counts_today()
-
-        checkins = today.get("LOGIN", 0)
-        checkouts = today.get("LOGOUT", 0)
-        new_res = today.get("USER_CREATED", 0)
-        total = checkins + new_res
-
+        c = metrics.reservation_counts(self._db, date.today())
         return KPIReservation(
-            today_total=total,
-            today_checkins=checkins,
-            today_checkouts=checkouts,
-            pending_arrivals=max(total - checkins, 0),
+            today_total=c.check_ins,
+            today_checkins=c.check_ins,
+            today_checkouts=c.check_outs,
+            pending_arrivals=c.pending_arrivals,
         )
 
     def get_today_reservations(self) -> list[DashboardReservation]:
-        """
-        Return today's reservation-like records derived from audit logs.
-
-        In Sprint 3 this will be replaced with a direct Reservation model query.
-        """
-        activities = self._repo.get_recent_activities(limit=10)
-        reservations: list[DashboardReservation] = []
-        today = datetime.now(timezone.utc).date()
-
-        for idx, row in enumerate(activities):
-            event = row.get("event", "")
-            if event not in ("LOGIN", "USER_CREATED", "LOGOUT"):
-                continue
-
-            status_map = {
-                "LOGIN": "checked-in",
-                "USER_CREATED": "confirmed",
-                "LOGOUT": "checkout",
-            }
-
-            occurred: datetime = row["created_at"]
-            if occurred.tzinfo is None:
-                occurred = occurred.replace(tzinfo=timezone.utc)
-
-            checkout_date = today + timedelta(days=2)
-
-            reservations.append(
+        """In-house guests plus today's arrivals/departures, from real reservations."""
+        out: list[DashboardReservation] = []
+        for r in metrics.todays_reservations(self._db, date.today(), limit=5):
+            created = r.created_at or datetime.now(timezone.utc)
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            out.append(
                 DashboardReservation(
-                    id=row["id"],
-                    reservation_number=f"RES-{1000 + row['id']:04d}",
-                    guest_name=row.get("actor_name") or "System Event",
-                    room_number=None,
-                    room_type=None,
-                    check_in=today,
-                    check_out=checkout_date,
-                    nights=2,
-                    amount=8_000.0,
-                    status=status_map.get(event, "pending"),
-                    source="Direct",
-                    created_at=occurred,
+                    id=r.id,
+                    reservation_number=r.reservation_number,
+                    guest_name=r.guest.full_name if r.guest else "Guest",
+                    room_number=r.room.room_number if r.room else None,
+                    room_type=r.room_type.name if r.room_type else None,
+                    check_in=r.check_in_date,
+                    check_out=r.check_out_date,
+                    nights=r.nights,
+                    amount=float(r.total_amount),
+                    status=r.status.value if hasattr(r.status, "value") else str(r.status),
+                    source=r.source.value if hasattr(r.source, "value") else str(r.source),
+                    created_at=created,
                 )
             )
-
-        return reservations[:5]  # dashboard shows top 5
+        return out
 
     def get_weekly_trend(self) -> list[ReservationTrendPoint]:
-        """Return 7-day reservation trend."""
-        today = datetime.now(timezone.utc).date()
+        """Real 7-day trend: bookings created, arrivals and departures per day."""
+        today = date.today()
         week_start = today - timedelta(days=today.weekday())
-
-        login_by_day = {
-            str(r["day"]): r["count"]
-            for r in self._repo.get_event_counts_by_day("LOGIN", days=7)
-        }
-        logout_by_day = {
-            str(r["day"]): r["count"]
-            for r in self._repo.get_event_counts_by_day("LOGOUT", days=7)
-        }
-        created_by_day = {
-            str(r["day"]): r["count"]
-            for r in self._repo.get_event_counts_by_day("USER_CREATED", days=7)
-        }
-
+        rows = self._db.scalars(
+            select(Reservation).where(Reservation.is_active.is_(True))
+        ).all()
+        live = [r for r in rows if r.status not in (ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW)]
         trend: list[ReservationTrendPoint] = []
         for i in range(7):
             day = week_start + timedelta(days=i)
-            key = str(day)
             trend.append(
                 ReservationTrendPoint(
                     date=day,
-                    new_reservations=created_by_day.get(key, 0),
-                    check_ins=login_by_day.get(key, 0),
-                    check_outs=logout_by_day.get(key, 0),
+                    new_reservations=sum(1 for r in rows if r.created_at is not None and r.created_at.date() == day),
+                    check_ins=sum(1 for r in live if r.check_in_date == day),
+                    check_outs=sum(1 for r in live if r.check_out_date == day),
                 )
             )
         return trend

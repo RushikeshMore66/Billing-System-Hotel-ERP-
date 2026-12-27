@@ -3,34 +3,29 @@ Occupancy widget service for NiralayOS Dashboard.
 
 Computes hotel and restaurant occupancy metrics.
 
-Data sources:
-  - UserSession.is_revoked / logout_at / expires_at → active guest sessions
-  - User.status → employee/guest counts
-
-Real occupancy data will come from Room/Reservation tables in Sprint 3.
+Data sources: the real Room and Reservation tables (via services.dashboard.metrics),
+the same queries the Night Summary uses. No hardcoded room counts.
 """
 
 from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.repositories.dashboard import DashboardRepository
+from datetime import date
+
+from app.services.dashboard import metrics
 from app.schemas.dashboard import (
     KPIOccupancy,
     OccupancyTrendPoint,
     OccupancyWidget,
 )
 
-# Representative hotel configuration — move to Settings in Sprint 3
-_DEFAULT_TOTAL_ROOMS = 30
-_DEFAULT_RESTAURANT_CAPACITY = 80  # covers (seats)
-
 
 class OccupancyService:
     """Business logic for the Occupancy widget."""
 
     def __init__(self, db: Session) -> None:
-        self._repo = DashboardRepository(db)
+        self._db = db
 
     def get_widget(self) -> OccupancyWidget:
         kpi = self.get_kpi()
@@ -38,25 +33,15 @@ class OccupancyService:
         return OccupancyWidget(kpi=kpi, trend=trend)
 
     def get_kpi(self) -> KPIOccupancy:
-        """
-        Compute occupancy KPI.
-
-        Active sessions count as a proxy for current checked-in guests
-        until Room/Reservation tables are available.
-        """
-        active_sessions = self._repo.count_active_sessions()
-
-        # Treat sessions as guest occupancy (each session = 1 checked-in guest)
-        occupied = min(active_sessions, _DEFAULT_TOTAL_ROOMS)
-        available = max(_DEFAULT_TOTAL_ROOMS - occupied, 0)
-        pct = round(occupied / _DEFAULT_TOTAL_ROOMS * 100, 1)
-
+        """Occupancy from real rooms; guests from checked-in reservations."""
+        rooms = metrics.room_counts(self._db)
+        res = metrics.reservation_counts(self._db, date.today())
         return KPIOccupancy(
-            total_rooms=_DEFAULT_TOTAL_ROOMS,
-            occupied_rooms=occupied,
-            available_rooms=available,
-            occupancy_pct=pct,
-            current_guests=active_sessions,
+            total_rooms=rooms.total,
+            occupied_rooms=rooms.occupied,
+            available_rooms=rooms.available,
+            occupancy_pct=rooms.occupancy_pct,
+            current_guests=res.in_house_guests,
         )
 
     def get_hourly_trend(self) -> list[OccupancyTrendPoint]:

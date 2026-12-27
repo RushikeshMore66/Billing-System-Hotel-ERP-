@@ -43,6 +43,12 @@ class BusinessSettingsUpdate(BaseModel):
     allow_partial_payment: Optional[bool] = None
     minimum_advance_payment_pct: Optional[int] = Field(None, ge=0, le=100)
     additional_notes: Optional[str] = None
+    owner_report_email: Optional[str] = Field(None, max_length=320)
+    night_audit_time: Optional[str] = Field(
+        None,
+        pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
+    )
+    night_audit_enabled: Optional[bool] = None
 
     model_config = {
         "json_schema_extra": {
@@ -79,6 +85,9 @@ class BusinessSettingsOut(BaseModel):
     allow_partial_payment: bool
     minimum_advance_payment_pct: int
     additional_notes: Optional[str] = None
+    owner_report_email: Optional[str] = None
+    night_audit_time: str = "22:00"
+    night_audit_enabled: bool = False
     is_active: bool
     updated_at: datetime
 

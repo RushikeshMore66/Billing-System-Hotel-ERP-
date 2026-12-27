@@ -5,10 +5,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:cf": "node -e \"const {execSync}=require('child_process');execSync('next build',{stdio:'inherit',env:{...process.env,NEXT_STATIC_EXPORT:'1'}})\"",
+    "deploy:cf": "npm run build:cf && npx wrangler deploy",
     "start": "next start",
     "lint": "next lint"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "autoprefixer": "^10.5.2",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.24.0",

@@ -95,13 +95,44 @@ class Permission(str, Enum):
     USER_DELETE = "user:delete"
     # Dashboard-specific (Sprint 2 Module 1)
     DASHBOARD_MANAGE = "dashboard:manage"
+    # Menu (dishes & rates) — shared by owner and all staff so billing stays fast
+    MENU_VIEW = "menu:view"
+    MENU_CREATE = "menu:create"
+    MENU_UPDATE = "menu:update"
+    MENU_DELETE = "menu:delete"
+    # Property, Organization & Restaurant Config (aligned with API routers)
+    PROPERTY_VIEW = "property:view"
+    PROPERTY_CREATE = "property:create"
+    PROPERTY_UPDATE = "property:update"
+    PROPERTY_DELETE = "property:delete"
+    ORGANIZATION_VIEW = "organization:view"
+    ORGANIZATION_MANAGE = "organization:manage"
+    RESTAURANT_CONFIG_VIEW = "restaurant:config:view"
+    RESTAURANT_CONFIG_MANAGE = "restaurant:config:manage"
 
+
+_OWNER_ONLY_PERMISSIONS = (
+    Permission.SETTINGS_MANAGE,
+    Permission.USER_CREATE,
+    Permission.USER_UPDATE,
+    Permission.USER_DELETE,
+    Permission.EMPLOYEE_CREATE,
+    Permission.EMPLOYEE_UPDATE,
+    Permission.EMPLOYEE_DELETE,
+)
+
+# Everyone who bills or serves can see the menu and add/edit dishes and rates.
+# Deleting a dish stays with owner/admin/manager.
+_MENU_EDIT = [Permission.MENU_VIEW, Permission.MENU_CREATE, Permission.MENU_UPDATE]
 
 ROLE_PERMISSIONS: dict = {
     Role.SUPER_ADMIN: [p.value for p in Permission],
-    Role.ADMIN: [p.value for p in Permission if p not in (Permission.SETTINGS_MANAGE,)],
+    Role.ADMIN: [p.value for p in Permission if p not in _OWNER_ONLY_PERMISSIONS],
     Role.MANAGER: [
         Permission.DASHBOARD_VIEW, Permission.ROOM_VIEW, Permission.ROOM_CREATE, Permission.ROOM_UPDATE,
+        Permission.PROPERTY_VIEW, Permission.PROPERTY_CREATE, Permission.PROPERTY_UPDATE,
+        Permission.ORGANIZATION_VIEW,
+        Permission.RESTAURANT_CONFIG_VIEW, Permission.RESTAURANT_CONFIG_MANAGE,
         Permission.RESERVATION_VIEW, Permission.RESERVATION_CREATE, Permission.RESERVATION_UPDATE,
         Permission.RESERVATION_CHECKIN, Permission.RESERVATION_CHECKOUT,
         Permission.BILL_VIEW, Permission.BILL_CREATE, Permission.BILL_PRINT,
@@ -109,28 +140,37 @@ ROLE_PERMISSIONS: dict = {
         Permission.INVENTORY_VIEW, Permission.INVENTORY_CREATE, Permission.INVENTORY_UPDATE,
         Permission.EMPLOYEE_VIEW, Permission.FINANCE_VIEW,
         Permission.REPORT_VIEW, Permission.REPORT_EXPORT, Permission.SETTINGS_VIEW, Permission.USER_VIEW,
+        *_MENU_EDIT, Permission.MENU_DELETE,
     ],
     Role.RECEPTIONIST: [
-        Permission.DASHBOARD_VIEW, Permission.ROOM_VIEW,
+        Permission.DASHBOARD_VIEW, Permission.ROOM_VIEW, Permission.PROPERTY_VIEW,
         Permission.RESERVATION_VIEW, Permission.RESERVATION_CREATE, Permission.RESERVATION_UPDATE,
         Permission.RESERVATION_CHECKIN, Permission.RESERVATION_CHECKOUT,
         Permission.BILL_VIEW, Permission.BILL_CREATE, Permission.BILL_PRINT,
+        *_MENU_EDIT,
     ],
     Role.CASHIER: [
-        Permission.DASHBOARD_VIEW, Permission.BILL_VIEW, Permission.BILL_CREATE,
+        Permission.DASHBOARD_VIEW, Permission.PROPERTY_VIEW, Permission.RESTAURANT_CONFIG_VIEW,
+        Permission.BILL_VIEW, Permission.BILL_CREATE,
         Permission.BILL_UPDATE, Permission.BILL_PRINT, Permission.ORDER_VIEW,
+        *_MENU_EDIT,
     ],
-    Role.WAITER: [Permission.ORDER_VIEW, Permission.ORDER_CREATE, Permission.ORDER_UPDATE],
-    Role.CHEF: [Permission.ORDER_VIEW, Permission.ORDER_UPDATE, Permission.INVENTORY_VIEW],
-    Role.HOUSEKEEPING: [Permission.ROOM_VIEW, Permission.ROOM_UPDATE],
+    Role.WAITER: [
+        Permission.ORDER_VIEW, Permission.ORDER_CREATE, Permission.ORDER_UPDATE,
+        Permission.RESTAURANT_CONFIG_VIEW, *_MENU_EDIT,
+    ],
+    Role.CHEF: [Permission.ORDER_VIEW, Permission.ORDER_UPDATE, Permission.INVENTORY_VIEW, *_MENU_EDIT],
+    Role.HOUSEKEEPING: [Permission.ROOM_VIEW, Permission.ROOM_UPDATE, Permission.PROPERTY_VIEW, *_MENU_EDIT],
     Role.ACCOUNTANT: [
-        Permission.DASHBOARD_VIEW, Permission.BILL_VIEW, Permission.BILL_PRINT,
+        Permission.DASHBOARD_VIEW, Permission.PROPERTY_VIEW, Permission.BILL_VIEW, Permission.BILL_PRINT,
         Permission.FINANCE_VIEW, Permission.FINANCE_MANAGE,
         Permission.REPORT_VIEW, Permission.REPORT_EXPORT,
+        Permission.MENU_VIEW,
     ],
     Role.VIEWER: [
-        Permission.DASHBOARD_VIEW, Permission.ROOM_VIEW,
+        Permission.DASHBOARD_VIEW, Permission.ROOM_VIEW, Permission.PROPERTY_VIEW,
         Permission.RESERVATION_VIEW, Permission.BILL_VIEW, Permission.REPORT_VIEW,
+        Permission.MENU_VIEW,
     ],
 }
 

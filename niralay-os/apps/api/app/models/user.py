@@ -89,6 +89,13 @@ class User(AuditMixin, Base):
         nullable=False,
         comment="RFC 5321 email address",
     )
+    supabase_user_id: Mapped[Optional[UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        unique=True,
+        index=True,
+        nullable=True,
+        comment="Linked Supabase auth.users.id UUID (nullable for local LAN users)",
+    )
     phone: Mapped[Optional[str]] = mapped_column(
         String(30),
         nullable=True,

@@ -4,7 +4,7 @@ Reservations Router.
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
-from app.api.dependencies import get_current_active_user, get_db
+from app.api.dependencies import get_db, require_permission
 from app.models.user import User
 from app.schemas.reservation import ReservationCreate, ReservationUpdate, ReservationResponse
 from app.schemas.base import SuccessResponse, PaginatedResponse
@@ -20,7 +20,7 @@ def list_reservations(
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("reservation:view")),
 ) -> PaginatedResponse[ReservationResponse]:
     svc = ReservationService(db)
     skip = (page - 1) * size
@@ -31,7 +31,7 @@ def list_reservations(
 def create_reservation(
     data: ReservationCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("reservation:create")),
 ) -> SuccessResponse[ReservationResponse]:
     svc = ReservationService(db)
     reservation = svc.create_reservation(data, current_user_name=current_user.full_name)
@@ -41,7 +41,7 @@ def create_reservation(
 def get_reservation(
     reservation_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("reservation:view")),
 ) -> SuccessResponse[ReservationResponse]:
     svc = ReservationService(db)
     reservation = svc.get_reservation(reservation_id)
@@ -52,7 +52,7 @@ def update_reservation(
     reservation_id: int,
     data: ReservationUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("reservation:update")),
 ) -> SuccessResponse[ReservationResponse]:
     svc = ReservationService(db)
     reservation = svc.update_reservation(reservation_id, data, current_user_name=current_user.full_name)

@@ -18,7 +18,7 @@ RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /app/uploads \
     && chown -R appuser /app \
     && chmod +x docker-entrypoint.sh
-USER appuser
+# Entrypoint starts as root only to chown the uploads volume, then drops to appuser (uid 10001).
 
 ENV ENVIRONMENT=production \
     SERVER_PORT=8000 \

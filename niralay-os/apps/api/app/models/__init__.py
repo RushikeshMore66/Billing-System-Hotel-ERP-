@@ -47,6 +47,7 @@ from app.models.restaurant import (
 )
 from app.models.organization import Department, Designation, GuestIDType
 from app.models.settings import BusinessSettings
+from app.models.night_audit import NightAuditReport
 
 # ── Phase 2: Reservations ───────────────────────────────────────────────────
 from app.models.guest import Guest
@@ -110,6 +111,7 @@ __all__ = [
     "GuestIDType",
     # settings
     "BusinessSettings",
+    "NightAuditReport",
     # reservations
     "Guest",
     "Reservation",

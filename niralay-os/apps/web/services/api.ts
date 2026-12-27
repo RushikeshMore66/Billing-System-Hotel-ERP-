@@ -9,7 +9,22 @@
  *   niralay_refresh_token — long-lived refresh token
  */
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+import { getSupabaseClient } from "@/lib/supabase";
+
+export function getApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const { protocol, hostname, port } = window.location;
+    if (hostname !== "localhost" && hostname !== "127.0.0.1" && port === "3000") {
+      return `${protocol}//${hostname}:8000/api/v1`;
+    }
+  }
+  return "http://localhost:8000/api/v1";
+}
+
+const API_BASE = getApiBase();
 
 // ─── Token helpers ────────────────────────────────────────────────────────────
 
@@ -33,7 +48,13 @@ export const tokenStorage = {
   getUser: (): CurrentUser | null => {
     if (typeof window === "undefined") return null;
     const raw = localStorage.getItem("niralay_user");
-    return raw ? (JSON.parse(raw) as CurrentUser) : null;
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as CurrentUser;
+    } catch {
+      localStorage.removeItem("niralay_user");
+      return null;
+    }
   },
 };
 
@@ -45,7 +66,19 @@ export interface SuccessResponse<T> {
   message?: string;
 }
 
+export interface PaginationMeta {
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+  has_next: boolean;
+  has_prev: boolean;
+}
+
 export interface PaginatedResponse<T> {
+  success?: boolean;
+  data: T[];
+  pagination?: PaginationMeta;
   items: T[];
   total: number;
   page: number;
@@ -366,6 +399,9 @@ export interface BusinessSettings {
   allow_partial_payment: boolean;
   tax_inclusive_by_default: boolean;
   minimum_advance_payment_pct: number;
+  owner_report_email?: string | null;
+  night_audit_time?: string;
+  night_audit_enabled?: boolean;
   updated_at: string;
 }
 
@@ -383,10 +419,21 @@ function addRefreshSubscriber(cb: (token: string) => void) {
   refreshSubscribers.push(cb);
 }
 
-function getAuthHeaders(token?: string | null): HeadersInit {
+async function getActiveAccessToken(): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data } = await sb.auth.getSession();
+    if (data.session?.access_token) {
+      return data.session.access_token;
+    }
+  }
+  return tokenStorage.getAccess();
+}
+
+function getAuthHeaders(token?: string | null, isFormData = false): HeadersInit {
   const accessToken = token ?? tokenStorage.getAccess();
   return {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
   };
 }
@@ -396,10 +443,13 @@ async function apiFetch<T>(
   options: RequestInit = {},
   isRetry = false
 ): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const apiBase = getApiBase();
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const activeToken = await getActiveAccessToken();
+  const res = await fetch(`${apiBase}${path}`, {
     ...options,
     headers: {
-      ...getAuthHeaders(),
+      ...getAuthHeaders(activeToken, isFormData),
       ...(options.headers ?? {}),
     },
   });
@@ -419,13 +469,38 @@ async function apiFetch<T>(
 
     if (isRefreshing) {
       return new Promise<T>((resolve) => {
-        addRefreshSubscriber((newToken) => {
+        addRefreshSubscriber(() => {
           resolve(apiFetch<T>(path, options, true));
         });
       });
     }
 
     isRefreshing = true;
+
+    // If a Supabase session is active, refresh through Supabase Auth first.
+    const sb = getSupabaseClient();
+    if (sb) {
+      try {
+        const { data: sessionData } = await sb.auth.getSession();
+        if (sessionData.session) {
+          const { data: refreshed, error: refreshError } = await sb.auth.refreshSession();
+          if (refreshError || !refreshed.session) {
+            throw new Error("Supabase session refresh failed");
+          }
+          tokenStorage.set(refreshed.session.access_token, refreshed.session.refresh_token);
+          isRefreshing = false;
+          onRefreshed(refreshed.session.access_token);
+          return apiFetch<T>(path, options, true);
+        }
+      } catch {
+        isRefreshing = false;
+        await sb.auth.signOut().catch(() => {});
+        tokenStorage.clear();
+        if (typeof window !== "undefined") window.location.href = "/login";
+        throw new Error("Session expired");
+      }
+    }
+
     const refreshToken = tokenStorage.getRefresh();
 
     if (!refreshToken) {
@@ -436,7 +511,7 @@ async function apiFetch<T>(
     }
 
     try {
-      const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
+      const refreshRes = await fetch(`${apiBase}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: refreshToken }),
@@ -471,7 +546,29 @@ async function apiFetch<T>(
     throw new Error(`API error ${res.status}: ${detail}`);
   }
 
-  return res.json() as Promise<T>;
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const json = await res.json();
+  if (
+    json &&
+    typeof json === "object" &&
+    Array.isArray(json.data) &&
+    json.pagination &&
+    typeof json.pagination === "object"
+  ) {
+    return {
+      ...json,
+      items: json.data,
+      total: json.pagination.total ?? json.data.length,
+      page: json.pagination.page ?? 1,
+      size: json.pagination.page_size ?? json.data.length,
+      pages: json.pagination.total_pages ?? 1,
+    } as T;
+  }
+
+  return json as T;
 }
 
 // ─── Property API ─────────────────────────────────────────────────────────────
@@ -487,19 +584,31 @@ export const propertyApi = {
     }),
 
   listFloors: (params?: { search?: string; status?: string; page?: number; size?: number }) =>
-    apiFetch<PaginatedResponse<Floor>>(
-      `/property/floors?${new URLSearchParams(params as Record<string, string> ?? {})}`
-    ),
+    apiFetch<PaginatedResponse<Floor>>(`/property/floors?${buildParams(params ?? {})}`),
+
+  createFloor: (data: { floor_number: number; floor_name: string; display_order?: number }) =>
+    apiFetch<SuccessResponse<Floor>>("/property/floors", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 
   listAmenities: (params?: { search?: string; page?: number; size?: number }) =>
-    apiFetch<PaginatedResponse<Amenity>>(
-      `/property/amenities?${new URLSearchParams(params as Record<string, string> ?? {})}`
-    ),
+    apiFetch<PaginatedResponse<Amenity>>(`/property/amenities?${buildParams(params ?? {})}`),
 
   listRoomTypes: (params?: { search?: string; status?: string; page?: number; size?: number }) =>
-    apiFetch<PaginatedResponse<RoomType>>(
-      `/property/room-types?${new URLSearchParams(params as Record<string, string> ?? {})}`
-    ),
+    apiFetch<PaginatedResponse<RoomType>>(`/property/room-types?${buildParams(params ?? {})}`),
+
+  createRoomType: (data: {
+    name: string;
+    description?: string;
+    base_price: number;
+    weekend_price?: number;
+    max_occupancy?: number;
+  }) =>
+    apiFetch<SuccessResponse<RoomType>>("/property/room-types", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 
   listRooms: (params?: {
     search?: string;
@@ -519,16 +628,65 @@ export const propertyApi = {
       )}`
     ),
 
+  createRoom: (data: {
+    room_number: string;
+    room_type_id: number;
+    floor_id?: number;
+    capacity?: number;
+    view?: string;
+    notes?: string;
+  }) =>
+    apiFetch<SuccessResponse<Room>>("/property/rooms", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateRoom: (id: number, data: Partial<Room>) =>
+    apiFetch<SuccessResponse<Room>>(`/property/rooms/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  deleteRoom: (id: number) =>
+    apiFetch<SuccessResponse<any>>(`/property/rooms/${id}`, { method: "DELETE" }),
+
   getRoomStatusSummary: () =>
     apiFetch<SuccessResponse<Record<string, number>>>("/property/rooms/status-summary"),
 
   listTaxes: (params?: { applies_to?: string; page?: number; size?: number }) =>
-    apiFetch<PaginatedResponse<Tax>>(
-      `/property/taxes?${new URLSearchParams(params as Record<string, string> ?? {})}`
-    ),
+    apiFetch<PaginatedResponse<Tax>>(`/property/taxes?${buildParams(params ?? {})}`),
+
+  createTax: (data: {
+    name: string;
+    code: string;
+    tax_type?: "percentage" | "fixed";
+    rate: number;
+    is_inclusive?: boolean;
+    applies_to?: string;
+    description?: string;
+  }) =>
+    apiFetch<SuccessResponse<Tax>>("/property/taxes", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateTax: (id: number, data: Partial<{ name: string; rate: number; is_inclusive: boolean; applies_to: string; is_active: boolean }>) =>
+    apiFetch<SuccessResponse<Tax>>(`/property/taxes/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  deleteTax: (id: number) =>
+    apiFetch<SuccessResponse<any>>(`/property/taxes/${id}`, { method: "DELETE" }),
 
   listPaymentMethods: () =>
     apiFetch<PaginatedResponse<PaymentMethod>>("/property/payment-methods"),
+
+  createPaymentMethod: (data: { name: string; code: string; payment_type?: string; requires_reference?: boolean }) =>
+    apiFetch<SuccessResponse<PaymentMethod>>("/property/payment-methods", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 
   listCurrencies: () =>
     apiFetch<PaginatedResponse<Currency>>("/property/currencies"),
@@ -577,8 +735,59 @@ export const restaurantApi = {
   getTableStatusSummary: () =>
     apiFetch<SuccessResponse<Record<string, number>>>("/restaurant/tables/status-summary"),
 
+  createTable: (data: { table_number: string; capacity: number; section?: string; location_type?: string }) =>
+    apiFetch<SuccessResponse<RestaurantTable>>("/restaurant/tables", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateTable: (id: number, data: Partial<RestaurantTable>) =>
+    apiFetch<SuccessResponse<RestaurantTable>>(`/restaurant/tables/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
   listMenuCategories: () =>
-    apiFetch<SuccessResponse<any[]>>("/restaurant/menu-categories"),
+    apiFetch<PaginatedResponse<any>>("/restaurant/menu-categories"),
+
+  createMenuCategory: (data: { name: string; description?: string }) =>
+    apiFetch<SuccessResponse<any>>("/restaurant/menu-categories", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  createMenuItem: (data: {
+    item_code: string;
+    name: string;
+    price: number;
+    menu_category_id?: number;
+    food_type?: string;
+    is_available?: boolean;
+  }) =>
+    apiFetch<SuccessResponse<MenuItem>>("/restaurant/menu-items", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateMenuItem: (
+    id: number,
+    data: {
+      name?: string;
+      price?: number;
+      menu_category_id?: number;
+      food_type?: string;
+      is_available?: boolean;
+    }
+  ) =>
+    apiFetch<SuccessResponse<MenuItem>>(`/restaurant/menu-items/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  deleteMenuItem: (id: number) =>
+    apiFetch<SuccessResponse<{ message: string }>>(`/restaurant/menu-items/${id}`, {
+      method: "DELETE",
+    }),
 };
 
 // ─── Organisation API ─────────────────────────────────────────────────────────
@@ -609,6 +818,15 @@ export const settingsApi = {
 // ─── Auth API ─────────────────────────────────────────────────────────────────
 
 export const authApi = {
+  config: () =>
+    apiFetch<
+      SuccessResponse<{
+        supabase_auth_enabled: boolean;
+        allow_local_login: boolean;
+        supabase_url: string;
+        supabase_publishable_key?: string;
+      }>
+    >("/auth/config"),
   login: (data: any) =>
     apiFetch<SuccessResponse<TokenResponse>>("/auth/login", {
       method: "POST",
@@ -618,6 +836,141 @@ export const authApi = {
     apiFetch<SuccessResponse<any>>("/auth/logout", { method: "POST" }),
   me: () =>
     apiFetch<SuccessResponse<CurrentUser>>("/auth/me"),
+  changePassword: (data: {
+    current_password: string;
+    new_password: string;
+    confirm_password: string;
+  }) =>
+    apiFetch<SuccessResponse<{ message: string }>>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  forgotPassword: (email: string) =>
+    apiFetch<SuccessResponse<{ message: string }>>("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (data: {
+    token: string;
+    new_password: string;
+    confirm_password: string;
+  }) =>
+    apiFetch<SuccessResponse<{ message: string }>>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+};
+
+// ─── Users & Roles API ────────────────────────────────────────────────────────
+
+export interface StaffRole {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+}
+
+export interface StaffUser {
+  id: number;
+  uuid: string;
+  username: string;
+  email: string;
+  phone?: string;
+  full_name: string;
+  department?: string;
+  designation?: string;
+  status: string;
+  is_superuser: boolean;
+  is_active: boolean;
+  roles: StaffRole[];
+  created_at: string;
+}
+
+export const usersApi = {
+  list: (params?: { search?: string; page?: number; size?: number }) =>
+    apiFetch<PaginatedResponse<StaffUser>>(`/users?${buildParams(params ?? {})}`),
+  get: (id: number) =>
+    apiFetch<SuccessResponse<StaffUser>>(`/users/${id}`),
+  create: (data: {
+    username: string;
+    email: string;
+    phone?: string;
+    password: string;
+    full_name: string;
+    department?: string;
+    designation?: string;
+    role_ids?: number[];
+  }) =>
+    apiFetch<SuccessResponse<StaffUser>>("/users", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  update: (id: number, data: Partial<{
+    email: string;
+    phone: string;
+    full_name: string;
+    department: string;
+    designation: string;
+    status: string;
+    role_ids: number[];
+  }>) =>
+    apiFetch<SuccessResponse<StaffUser>>(`/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  resetPassword: (id: number, new_password: string) =>
+    apiFetch<SuccessResponse<{ message: string }>>(`/users/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({ new_password }),
+    }),
+  deactivate: (id: number) =>
+    apiFetch<SuccessResponse<{ message: string }>>(`/users/${id}`, { method: "DELETE" }),
+};
+
+export const rolesApi = {
+  list: () => apiFetch<PaginatedResponse<StaffRole>>("/roles"),
+};
+
+// ─── Backup & Restore API ─────────────────────────────────────────────────────
+
+export interface BackupInfo {
+  dialect: string;
+  database_file?: string | null;
+  database_path?: string | null;
+  database_size_bytes?: number | null;
+  backup_directory: string;
+  restore_supported: boolean;
+  backups: Array<{ filename: string; size_bytes: number; created_at: string }>;
+}
+
+export const backupApi = {
+  info: () => apiFetch<SuccessResponse<BackupInfo>>("/backup/info"),
+  create: () =>
+    apiFetch<SuccessResponse<{ filename: string; path: string; size_bytes: number; created_at: string }>>(
+      "/backup/create",
+      { method: "POST" }
+    ),
+  downloadFile: async (): Promise<{ blob: Blob; filename: string }> => {
+    const token = await getActiveAccessToken();
+    const res = await fetch(`${getApiBase()}/backup/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      throw new Error(`Backup download failed (${res.status})`);
+    }
+    const disp = res.headers.get("Content-Disposition") ?? "";
+    const match = disp.match(/filename="?([^"]+)"?/);
+    const filename = match?.[1] ?? "niralay-backup.db";
+    return { blob: await res.blob(), filename };
+  },
+  restore: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiFetch<SuccessResponse<{ restored_from: string; safety_backup?: string | null }>>(
+      "/backup/restore",
+      { method: "POST", body: form }
+    );
+  },
 };
 
 // ─── Dashboard API ────────────────────────────────────────────────────────────
@@ -902,6 +1255,7 @@ export interface BillItem {
   amount: number;
   tax_amount: number;
   total: number;
+  display_order?: number;
   notes?: string;
 }
 
@@ -971,6 +1325,11 @@ export const billingApi = {
     }),
   getBill: (id: number) =>
     apiFetch<SuccessResponse<Bill>>(`/billing/bills/${id}`),
+  updateBill: (id: number, data: { notes?: string; gst_number?: string; status?: string }) =>
+    apiFetch<SuccessResponse<Bill>>(`/billing/bills/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
   addItems: (id: number, items: Partial<BillItem>[]) =>
     apiFetch<SuccessResponse<Bill>>(`/billing/bills/${id}/items`, {
       method: "POST",
@@ -1090,3 +1449,131 @@ export interface DashboardOverview {
   };
   as_of: string;
 }
+
+// ─── Nightly Owner Digest & LAN Info API ──────────────────────────────────────
+
+export interface NightBillSummaryItem {
+  id: number;
+  bill_number: string;
+  bill_type: string;
+  status: string;
+  guest_name?: string | null;
+  table_number?: string | null;
+  total_amount: number;
+  amount_paid: number;
+  amount_due: number;
+  bill_date: string;
+}
+
+export interface NightTopItem {
+  description: string;
+  item_type: string;
+  quantity: number;
+  revenue: number;
+}
+
+export interface NightPaymentBreakdown {
+  payment_type: string;
+  count: number;
+  amount: number;
+}
+
+export interface NightSummaryReport {
+  report_date: string;
+  generated_at: string;
+  property_name: string;
+  currency_code: string;
+  ai_mode: string;
+  total_bills: number;
+  paid_count: number;
+  issued_count: number;
+  partial_count: number;
+  void_count: number;
+  draft_count: number;
+  total_billed: number;
+  total_collected: number;
+  total_pending: number;
+  room_revenue: number;
+  restaurant_revenue: number;
+  other_revenue: number;
+  expenses_today: number;
+  cash_collected: number;
+  cash_expenses: number;
+  net_cash_estimate: number;
+  check_ins_today: number;
+  check_outs_today: number;
+  new_reservations_today: number;
+  occupied_rooms: number;
+  total_rooms: number;
+  occupancy_pct: number;
+  low_stock_count: number;
+  payment_breakdown: NightPaymentBreakdown[];
+  recent_bills: NightBillSummaryItem[];
+  top_items: NightTopItem[];
+  headline: string;
+  narrative: string;
+  highlights: string[];
+  alerts: string[];
+  whatsapp_text: string;
+  emailed_to?: string | null;
+  emailed_at?: string | null;
+}
+
+export interface NightAuditHistoryItem {
+  id: number;
+  uuid: string;
+  report_date: string;
+  generated_at: string;
+  ai_mode: string;
+  headline: string;
+  total_billed: number;
+  total_collected: number;
+  occupancy_pct: number;
+  emailed_to?: string | null;
+  emailed_at?: string | null;
+}
+
+export interface NetworkInfo {
+  local_urls: string[];
+  lan_enabled: boolean;
+  port: number;
+}
+
+export interface NightEmailResult {
+  sent: boolean;
+  recipient?: string | null;
+  whatsapp_text: string;
+  message: string;
+}
+
+export const nightSummaryApi = {
+  getSummary: (date?: string) =>
+    apiFetch<SuccessResponse<NightSummaryReport>>(
+      `/night-summary${date ? `?report_date=${encodeURIComponent(date)}` : ""}`
+    ),
+
+  generate: (date?: string) =>
+    apiFetch<SuccessResponse<NightSummaryReport>>(
+      `/night-summary/generate${date ? `?report_date=${encodeURIComponent(date)}` : ""}`,
+      { method: "POST" }
+    ),
+
+  history: (limit = 14) =>
+    apiFetch<SuccessResponse<NightAuditHistoryItem[]>>(
+      `/night-summary/history?limit=${limit}`
+    ),
+
+  sendEmail: (date?: string) =>
+    apiFetch<SuccessResponse<NightEmailResult>>(
+      `/night-summary/send-email${date ? `?report_date=${encodeURIComponent(date)}` : ""}`,
+      { method: "POST" }
+    ),
+
+  getWhatsappText: (date?: string) =>
+    apiFetch<SuccessResponse<{ report_date: string; text: string }>>(
+      `/night-summary/whatsapp-text${date ? `?report_date=${encodeURIComponent(date)}` : ""}`
+    ),
+
+  networkInfo: () =>
+    apiFetch<SuccessResponse<NetworkInfo>>("/night-summary/network-info"),
+};

@@ -7,6 +7,8 @@ It is the ONLY place where middleware is registered and routers are mounted.
 
 from __future__ import annotations
 
+import os
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -46,6 +48,19 @@ app.add_middleware(RequestIDMiddleware)
 
 # 3. Access logging
 app.add_middleware(LoggingMiddleware)
+
+
+# 4. Baseline HTTP security headers (covers API and local/LAN static web UI)
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+    )
+    return response
 
 # ---------------------------------------------------------------------------
 # Exception handlers
@@ -104,12 +119,16 @@ async def unhandled_exception_handler(
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
-@app.get(
-    "/",
-    include_in_schema=False,
-)
-async def root():
-    return {"app": _cfg.APP_NAME, "version": _cfg.APP_VERSION, "docs": "/docs"}
+_WEB_DIST = os.environ.get("NIRALAY_WEB_DIST", "")
+_SERVE_WEB = bool(_WEB_DIST) and os.path.isdir(_WEB_DIST)
+
+if not _SERVE_WEB:
+    @app.get(
+        "/",
+        include_in_schema=False,
+    )
+    async def root():
+        return {"app": _cfg.APP_NAME, "version": _cfg.APP_VERSION, "docs": "/docs"}
 
 
 @app.get(
@@ -123,3 +142,10 @@ async def ping():
 
 # Mount all API routers
 app.include_router(api_router)
+
+# Local browser mode: serve the exported static web UI from the same origin.
+# Mounted last so /api/v1, /ping and /docs keep precedence.
+if _SERVE_WEB:
+    from starlette.staticfiles import StaticFiles
+
+    app.mount("/", StaticFiles(directory=_WEB_DIST, html=True), name="web")

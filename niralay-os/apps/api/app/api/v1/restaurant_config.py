@@ -39,6 +39,7 @@ from app.schemas.restaurant import (
     RestaurantTableOut,
     RestaurantTableUpdate,
 )
+from app.services.audit import AuditService
 from app.services.restaurant_config import (
     KitchenStationService,
     MenuCategoryService,
@@ -129,7 +130,7 @@ def list_menu_categories(
     restaurant_category_id: int | None = Query(None),
     parent_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("restaurant:config:view")),
+    _: User = Depends(require_permission("menu:view")),
 ) -> PaginatedResponse[MenuCategoryOut]:
     items, total = MenuCategoryService(db).list(
         skip=(page - 1) * size, limit=size, search=search,
@@ -147,7 +148,7 @@ def list_menu_categories(
 def create_menu_category(
     body: MenuCategoryCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("restaurant:config:manage")),
+    current_user: User = Depends(require_permission("menu:create")),
 ) -> SuccessResponse[MenuCategoryOut]:
     cat = MenuCategoryService(db).create(body, created_by=str(current_user.uuid))
     return SuccessResponse.of(data=MenuCategoryOut.model_validate(cat), message="Menu category created")
@@ -162,7 +163,7 @@ def update_menu_category(
     cat_id: int,
     body: MenuCategoryUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("restaurant:config:manage")),
+    current_user: User = Depends(require_permission("menu:update")),
 ) -> SuccessResponse[MenuCategoryOut]:
     cat = MenuCategoryService(db).update(cat_id, body, updated_by=str(current_user.uuid))
     return SuccessResponse.of(data=MenuCategoryOut.model_validate(cat), message="Menu category updated")
@@ -176,7 +177,7 @@ def update_menu_category(
 def delete_menu_category(
     cat_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("restaurant:config:manage")),
+    current_user: User = Depends(require_permission("menu:delete")),
 ) -> SuccessResponse[MessageResponse]:
     MenuCategoryService(db).delete(cat_id, deleted_by=str(current_user.uuid))
     return SuccessResponse.of(data=MessageResponse(message="Menu category deleted"))
@@ -264,7 +265,7 @@ def list_menu_items(
     sort_by: str = Query("name"),
     sort_dir: str = Query("asc", pattern=r"^(asc|desc)$"),
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("restaurant:config:view")),
+    _: User = Depends(require_permission("menu:view")),
 ) -> PaginatedResponse[MenuItemOut]:
     items, total = MenuItemService(db).list(
         skip=(page - 1) * size, limit=size, search=search,
@@ -285,9 +286,14 @@ def list_menu_items(
 def create_menu_item(
     body: MenuItemCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("restaurant:config:manage")),
+    current_user: User = Depends(require_permission("menu:create")),
 ) -> SuccessResponse[MenuItemOut]:
     item = MenuItemService(db).create(body, created_by=str(current_user.uuid))
+    AuditService(db).log(
+        "MENU_ITEM_CREATED", actor_id=current_user.id, actor_uuid=str(current_user.uuid),
+        resource_type="menu_item", resource_id=str(item.id),
+        detail=f"{item.name} @ {item.price}",
+    )
     return SuccessResponse.of(data=MenuItemOut.model_validate(item), message="Menu item created")
 
 
@@ -300,9 +306,17 @@ def update_menu_item(
     item_id: int,
     body: MenuItemUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("restaurant:config:manage")),
+    current_user: User = Depends(require_permission("menu:update")),
 ) -> SuccessResponse[MenuItemOut]:
-    item = MenuItemService(db).update(item_id, body, updated_by=str(current_user.uuid))
+    svc = MenuItemService(db)
+    old_price = svc.get_by_id(item_id).price
+    item = svc.update(item_id, body, updated_by=str(current_user.uuid))
+    if body.price is not None and item.price != old_price:
+        AuditService(db).log(
+            "MENU_PRICE_CHANGED", actor_id=current_user.id, actor_uuid=str(current_user.uuid),
+            resource_type="menu_item", resource_id=str(item.id),
+            detail=f"{item.name}: {old_price} -> {item.price}",
+        )
     return SuccessResponse.of(data=MenuItemOut.model_validate(item), message="Menu item updated")
 
 
@@ -314,9 +328,15 @@ def update_menu_item(
 def delete_menu_item(
     item_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("restaurant:config:manage")),
+    current_user: User = Depends(require_permission("menu:delete")),
 ) -> SuccessResponse[MessageResponse]:
-    MenuItemService(db).delete(item_id, deleted_by=str(current_user.uuid))
+    svc = MenuItemService(db)
+    name = svc.get_by_id(item_id).name
+    svc.delete(item_id, deleted_by=str(current_user.uuid))
+    AuditService(db).log(
+        "MENU_ITEM_DELETED", actor_id=current_user.id, actor_uuid=str(current_user.uuid),
+        resource_type="menu_item", resource_id=str(item_id), detail=name,
+    )
     return SuccessResponse.of(data=MessageResponse(message="Menu item deleted"))
 
 

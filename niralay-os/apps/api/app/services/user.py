@@ -140,6 +140,24 @@ class UserService:
     def set_password_after_reset(self, user: User, new_password: str) -> None:
         self._set_new_password(user, new_password)
 
+    def admin_reset_password(
+        self,
+        user_id: int,
+        new_password: str,
+        updated_by: Optional[str] = None,
+    ) -> User:
+        """Allow an owner/admin to set a new password for a staff account and unlock it."""
+        from app.repositories.session import SessionRepository
+
+        user = self.get_by_id(user_id)
+        self._set_new_password(user, new_password)
+        user.failed_login_count = 0
+        user.locked_until = None
+        user.updated_by = updated_by
+        self._repo.save(user)
+        SessionRepository(self._db).revoke_all_for_user(user.id)
+        return user
+
     def _set_new_password(self, user: User, new_password: str) -> None:
         self._assert_password_policy(new_password)
         self._assert_not_reused(user.id, new_password)

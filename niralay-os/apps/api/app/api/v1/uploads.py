@@ -8,7 +8,6 @@ Private files require authentication to access.
 
 from __future__ import annotations
 
-import os
 import uuid
 from pathlib import Path
 
@@ -46,6 +45,15 @@ def _get_upload_dir() -> Path:
     return upload_dir
 
 
+def _safe_resolve_upload(upload_dir: Path, storage_path: str) -> Path:
+    """Resolve storage_path strictly inside upload_dir to prevent path traversal."""
+    root = upload_dir.resolve()
+    candidate = (root / storage_path).resolve()
+    if not candidate.is_relative_to(root):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid file path")
+    return candidate
+
+
 @router.post(
     "",
     response_model=UploadedFileOut,
@@ -71,8 +79,8 @@ async def upload_file(
             detail=f"File type '{ext}' is not allowed. Allowed: {', '.join(UPLOAD_ALLOWED_EXTENSIONS)}",
         )
 
-    # Read content and validate size
-    content = await file.read()
+    # Read content with bounded cap and validate size
+    content = await file.read(MAX_UPLOAD_SIZE_BYTES + 1)
     if len(content) > MAX_UPLOAD_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -120,7 +128,7 @@ def get_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     upload_dir = _get_upload_dir()
-    file_path = upload_dir / record.storage_path
+    file_path = _safe_resolve_upload(upload_dir, record.storage_path)
 
     if not file_path.exists():
         raise HTTPException(
@@ -148,7 +156,7 @@ def get_public_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     upload_dir = _get_upload_dir()
-    file_path = upload_dir / record.storage_path
+    file_path = _safe_resolve_upload(upload_dir, record.storage_path)
 
     if not file_path.exists():
         raise HTTPException(
@@ -176,9 +184,19 @@ def delete_file(
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
+    if (
+        not current_user.is_superuser
+        and "settings:manage" not in current_user.permission_codes
+        and record.uploaded_by != current_user.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to delete this file.",
+        )
+
     # Remove from disk
     upload_dir = _get_upload_dir()
-    file_path = upload_dir / record.storage_path
+    file_path = _safe_resolve_upload(upload_dir, record.storage_path)
     if file_path.exists():
         file_path.unlink()
 

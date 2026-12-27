@@ -73,6 +73,17 @@ class UserUpdate(BaseModel):
     role_ids: Optional[list[int]] = None
 
 
+class AdminResetPasswordRequest(BaseModel):
+    """Payload for POST /users/{id}/reset-password (owner/admin action)."""
+
+    new_password: str = Field(..., min_length=12)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, v: str) -> str:
+        return _validate_password_strength(v)
+
+
 # ---------------------------------------------------------------------------
 # Response schemas
 # ---------------------------------------------------------------------------

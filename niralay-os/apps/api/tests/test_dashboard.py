@@ -11,11 +11,13 @@ Tests cover:
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import func, select
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, create_access_token
 from app.models.audit_log import AuditLog
+from app.models.property import Room
 from app.models.user import User
 from app.repositories.dashboard import DashboardRepository
 from app.services.dashboard import (
@@ -218,7 +220,7 @@ class TestOccupancyService:
     def test_get_kpi_valid(self, db: Session) -> None:
         svc = OccupancyService(db)
         kpi = svc.get_kpi()
-        assert kpi.total_rooms == 30
+        assert kpi.total_rooms == db.scalar(select(func.count()).select_from(Room).where(Room.is_active.is_(True)))
         assert kpi.occupied_rooms >= 0
         assert kpi.available_rooms >= 0
         assert kpi.occupied_rooms + kpi.available_rooms == kpi.total_rooms
@@ -432,7 +434,7 @@ class TestDashboardAPI:
         assert response.status_code == 200
         data = response.json()
         kpi = data["data"]["kpi"]
-        assert kpi["total_rooms"] == 30
+        assert kpi["total_rooms"] >= 0
         assert kpi["occupied_rooms"] + kpi["available_rooms"] == kpi["total_rooms"]
         assert 0 <= kpi["occupancy_pct"] <= 100
         assert len(data["data"]["trend"]) == 7

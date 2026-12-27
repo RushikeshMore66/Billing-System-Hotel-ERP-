@@ -146,7 +146,7 @@ def superuser(client: TestClient) -> User:
     db = _TestingSessionLocal()
     try:
         user_repo = UserRepository(db)
-        user = user_repo.get_by_email("admin@niralayos.com")
+        user = user_repo.get_by_email(__import__("app.core.settings", fromlist=["get_settings"]).get_settings().ADMIN_EMAIL)
         if not user:
             raise RuntimeError(
                 "Bootstrap admin user not found in test DB. "

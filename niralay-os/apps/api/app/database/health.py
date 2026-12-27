@@ -77,15 +77,22 @@ async def get_database_info() -> dict:
 
     try:
         eng = get_engine()
+        is_sqlite = eng.dialect.name == "sqlite"
         with eng.connect() as conn:
-            row = conn.execute(text("SELECT version()")).scalar()
+            if is_sqlite:
+                ver = conn.execute(text("SELECT sqlite_version()")).scalar()
+                row = f"SQLite {ver}"
+            else:
+                row = conn.execute(text("SELECT version()")).scalar()
         pool = eng.pool
-        return {
-            "server_version": row,
-            "pool_size": pool.size(),
-            "checked_in": pool.checkedin(),
-            "checked_out": pool.checkedout(),
-            "overflow": pool.overflow(),
-        }
+        info: dict = {"server_version": row}
+        if hasattr(pool, "size") and hasattr(pool, "checkedin"):
+            info.update({
+                "pool_size": pool.size(),
+                "checked_in": pool.checkedin(),
+                "checked_out": pool.checkedout(),
+                "overflow": pool.overflow(),
+            })
+        return info
     except Exception as exc:
         return {"error": str(exc)}

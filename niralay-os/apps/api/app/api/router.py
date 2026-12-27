@@ -27,9 +27,11 @@ from app.api.v1.inventory import router as inventory_router
 from app.api.v1.expenses import router as expenses_router
 from app.api.v1.billing import router as billing_router
 from app.api.v1.uploads import router as uploads_router
+from app.api.v1.backup import router as backup_router
 
 # ---- Milestone 1: Public Booking API ----
 from app.api.v1.public import router as public_router
+from app.api.v1.night_summary import router as night_summary_router
 
 settings = get_settings()
 
@@ -62,6 +64,10 @@ api_router.include_router(inventory_router)
 api_router.include_router(expenses_router)
 api_router.include_router(billing_router)
 api_router.include_router(uploads_router)
+api_router.include_router(backup_router)
 
 # ---- Milestone 1: Public Booking API (unauthenticated) ----
 api_router.include_router(public_router)
+
+# ---- Nightly Owner Summary & LAN Info ----
+api_router.include_router(night_summary_router)

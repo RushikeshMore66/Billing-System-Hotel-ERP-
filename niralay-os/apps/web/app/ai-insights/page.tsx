@@ -1,87 +1,41 @@
 "use client";
 
-import { Sparkles, TrendingUp, BedDouble, UtensilsCrossed, Users, AlertTriangle, Lightbulb, ArrowRight } from "lucide-react";
+import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import {
+  Sparkles,
+  TrendingUp,
+  BedDouble,
+  AlertTriangle,
+  Lightbulb,
+  ArrowRight,
+  Receipt,
+  RefreshCw,
+  Moon,
+} from "lucide-react";
+import {
+  dashboardApi,
+  inventoryApi,
+  billingApi,
+  propertyApi,
+  type DashboardOverview,
+  type InventoryItem,
+  type Bill,
+} from "@/services/api";
 
-const insights = [
-  {
-    category: "Revenue Optimization",
-    icon: TrendingUp,
-    color: "#155E4B",
-    bg: "#EDF7F3",
-    border: "#D0EDE5",
-    impact: "High",
-    impactColor: "#DC2626",
-    title: "Weekend Rate Increase Opportunity",
-    summary: "Weekend occupancy has been 23% above weekday average for the past 3 weekends. Your current weekend rate of ₹12,500 is 18% below comparable properties in the area.",
-    recommendation: "Increase weekend room rates by ₹800–₹1,200 for the next 4 Fridays and Saturdays. Estimated additional revenue: ₹48,000–₹72,000.",
-    metrics: [{ label: "Current Occ.", value: "91%" }, { label: "Avg Market Rate", value: "₹14,800" }, { label: "Your Rate", value: "₹12,500" }],
-  },
-  {
-    category: "Food & Beverage",
-    icon: UtensilsCrossed,
-    color: "#D4AF37",
-    bg: "#FFFBEB",
-    border: "#FEF3C7",
-    impact: "Medium",
-    impactColor: "#F59E0B",
-    title: "Top Dishes Driving Revenue",
-    summary: "Butter Chicken (₹420) and Paneer Tikka (₹320) collectively account for 38% of restaurant revenue. Both have high margins and consistent demand.",
-    recommendation: "Prioritize inventory for these items. Consider creating combo deals with these bestsellers at a 5–8% bundle discount to increase average order value.",
-    metrics: [{ label: "Butter Chicken", value: "142 orders/wk" }, { label: "Paneer Tikka", value: "118 orders/wk" }, { label: "Combined Revenue", value: "₹1.1L/wk" }],
-  },
-  {
-    category: "Occupancy",
-    icon: BedDouble,
-    color: "#49617A",
-    bg: "#EEF1F5",
-    border: "#D5DCE7",
-    impact: "Medium",
-    impactColor: "#F59E0B",
-    title: "3 Rooms Vacant 4+ Days",
-    summary: "Rooms 201, 305, and 410 have been unoccupied for 4 or more days. Based on booking patterns, these rooms have a lower booking rate than similar room types.",
-    recommendation: "Run a targeted promotion on Booking.com and direct channels with a 12% discount for these specific room numbers for the next 7 days.",
-    metrics: [{ label: "Vacant Days", value: "4–6 days" }, { label: "Revenue Lost", value: "~₹72,000" }, { label: "Recovery Potential", value: "₹52,000+" }],
-  },
-  {
-    category: "Operations Alert",
-    icon: AlertTriangle,
-    color: "#DC2626",
-    bg: "#FEF2F2",
-    border: "#FEE2E2",
-    impact: "Urgent",
-    impactColor: "#DC2626",
-    title: "Inventory Reorder Required",
-    summary: "Basmati Rice (4kg remaining, min: 10kg) and Olive Oil (2L remaining, min: 5L) are critically low. Current stock will be exhausted within 1–2 days at current consumption rate.",
-    recommendation: "Place emergency reorder with Agro Traders and Fine Foods immediately. Estimated reorder amounts: Basmati Rice 50kg, Olive Oil 15L.",
-    metrics: [{ label: "Basmati Rice", value: "4kg left" }, { label: "Olive Oil", value: "2L left" }, { label: "Days to Depletion", value: "1–2 days" }],
-  },
-  {
-    category: "Guest Experience",
-    icon: Users,
-    color: "#7C3AED",
-    bg: "#F5F3FF",
-    border: "#EDE9FE",
-    impact: "Low",
-    impactColor: "#16A34A",
-    title: "High Guest Satisfaction Week",
-    summary: "Average guest rating this week: 4.7/5. Positive reviews mention room cleanliness (92%), food quality (88%), and staff hospitality (95%). Two reviews specifically commended Ramesh Patil.",
-    recommendation: "Recognize Ramesh Patil and the housekeeping team for their performance. Consider sharing the positive reviews in the team meeting to maintain morale.",
-    metrics: [{ label: "Avg Rating", value: "4.7 / 5" }, { label: "Reviews This Week", value: "23" }, { label: "Response Rate", value: "91%" }],
-  },
-  {
-    category: "Smart Suggestion",
-    icon: Lightbulb,
-    color: "#0EA5E9",
-    bg: "#F0F9FF",
-    border: "#BAE6FD",
-    impact: "Low",
-    impactColor: "#16A34A",
-    title: "Upsell Opportunity: Room Upgrades",
-    summary: "14 upcoming reservations are for Standard rooms while 3 Superior rooms are still available for the same dates. Standard guests could be offered upgrades at a nominal premium.",
-    recommendation: "Send pre-arrival email offering room upgrade from Standard to Superior at ₹1,500 additional per night. Estimated additional revenue if 30% convert: ₹12,600.",
-    metrics: [{ label: "Eligible Guests", value: "14" }, { label: "Available Upgrades", value: "3 rooms" }, { label: "Revenue Potential", value: "₹12,600" }],
-  },
-];
+interface InsightCard {
+  category: string;
+  icon: React.ElementType;
+  color: string;
+  bg: string;
+  border: string;
+  impact: "Urgent" | "High" | "Medium" | "Low";
+  title: string;
+  summary: string;
+  recommendation: string;
+  href: string;
+  metrics: Array<{ label: string; value: string }>;
+}
 
 const impactBadgeStyle: Record<string, string> = {
   High: "bg-danger-50 text-danger",
@@ -91,86 +45,310 @@ const impactBadgeStyle: Record<string, string> = {
 };
 
 export default function AIInsightsPage() {
+  const [insights, setInsights] = useState<InsightCard[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [propertyName, setPropertyName] = useState<string>("");
+
+  useEffect(() => {
+    propertyApi
+      .getProfile()
+      .then((res) => setPropertyName(res.data?.hotel_name ?? ""))
+      .catch(() => {});
+  }, []);
+
+  const buildInsights = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [overviewRes, lowStockRes, issuedRes] = await Promise.all([
+        dashboardApi.getOverview().catch(() => null),
+        inventoryApi.getLowStockAlerts(10).catch(() => null),
+        billingApi.listBills({ status: "issued", size: 50 }).catch(() => null),
+      ]);
+
+      const ov: DashboardOverview | null = overviewRes?.data ?? null;
+      const lowItems: InventoryItem[] = lowStockRes?.data ?? [];
+      const unpaidBills: Bill[] = issuedRes?.items ?? [];
+
+      const generated: InsightCard[] = [];
+
+      if (lowItems.length > 0) {
+        const critical = lowItems.filter((i) => i.stock_level === "critical");
+        generated.push({
+          category: "Inventory Alert",
+          icon: AlertTriangle,
+          color: "#DC2626",
+          bg: "#FEF2F2",
+          border: "#FEE2E2",
+          impact: critical.length > 0 ? "Urgent" : "High",
+          title: `${lowItems.length} Inventory Item${lowItems.length > 1 ? "s" : ""} Below Minimum Stock`,
+          summary: `${lowItems
+            .slice(0, 3)
+            .map((i) => `${i.name} (${Number(i.current_stock)} ${i.unit})`)
+            .join(", ")} need restocking soon.`,
+          recommendation: "Open Inventory to record a restock movement or review supplier contacts.",
+          href: "/inventory",
+          metrics: [
+            { label: "Critical Items", value: String(critical.length) },
+            { label: "Total Alerts", value: String(lowItems.length) },
+          ],
+        });
+      }
+
+      if (unpaidBills.length > 0) {
+        const dueSum = unpaidBills.reduce((s, b) => s + Number(b.amount_due || 0), 0);
+        generated.push({
+          category: "Receivables",
+          icon: Receipt,
+          color: "#F59E0B",
+          bg: "#FFFBEB",
+          border: "#FEF3C7",
+          impact: dueSum > 10000 ? "High" : "Medium",
+          title: `${unpaidBills.length} Issued Invoice${unpaidBills.length > 1 ? "s" : ""} Awaiting Payment`,
+          summary: `Total pending receivable across open issued bills is ₹${dueSum.toLocaleString("en-IN", { minimumFractionDigits: 2 })}.`,
+          recommendation: "Collect Cash, UPI, or Card settlement and print paid receipts from Billing.",
+          href: "/billing",
+          metrics: [
+            { label: "Open Bills", value: String(unpaidBills.length) },
+            { label: "Total Due", value: `₹${dueSum.toLocaleString("en-IN")}` },
+          ],
+        });
+      }
+
+      if (ov) {
+        const occ = ov.kpis.occupancy;
+        generated.push({
+          category: "Occupancy",
+          icon: BedDouble,
+          color: "#49617A",
+          bg: "#EEF1F5",
+          border: "#D5DCE7",
+          impact: occ.total_rooms > 0 && occ.occupancy_pct < 40 ? "Medium" : "Low",
+          title:
+            occ.total_rooms === 0
+              ? "No Rooms Configured Yet"
+              : `Current Room Occupancy: ${occ.occupancy_pct.toFixed(0)}%`,
+          summary:
+            occ.total_rooms === 0
+              ? "Add your rooms and room types to start tracking live check-ins and occupancy."
+              : `${occ.occupied_rooms} of ${occ.total_rooms} rooms are occupied right now with ${occ.available_rooms} available for walk-ins.`,
+          recommendation:
+            occ.total_rooms === 0
+              ? "Go to Rooms to configure your room inventory."
+              : "Review upcoming arrivals in Reservations and update room readiness.",
+          href: occ.total_rooms === 0 ? "/rooms" : "/reservations",
+          metrics: [
+            { label: "Occupied", value: String(occ.occupied_rooms) },
+            { label: "Available", value: String(occ.available_rooms) },
+            { label: "In-House Guests", value: String(occ.current_guests) },
+          ],
+        });
+
+        const rev = ov.kpis.revenue;
+        generated.push({
+          category: "Revenue Pulse",
+          icon: TrendingUp,
+          color: "#155E4B",
+          bg: "#EDF7F3",
+          border: "#D0EDE5",
+          impact: "Low",
+          title: `Today's Revenue: ₹${Number(rev.today).toLocaleString("en-IN")}`,
+          summary: `Hotel revenue: ₹${Number(rev.hotel_revenue).toLocaleString("en-IN")} · Restaurant revenue: ₹${Number(rev.restaurant_revenue).toLocaleString("en-IN")}. Yesterday: ₹${Number(rev.yesterday).toLocaleString("en-IN")}.`,
+          recommendation: "Open Finance for 6-month revenue charts and expense tracking.",
+          href: "/finance",
+          metrics: [
+            { label: "Today", value: `₹${Number(rev.today).toLocaleString("en-IN")}` },
+            { label: "Monthly Est.", value: `₹${Number(ov.kpis.finance.monthly_revenue).toLocaleString("en-IN")}` },
+          ],
+        });
+      }
+
+      if (generated.length === 0) {
+        generated.push({
+          category: "Getting Started",
+          icon: Lightbulb,
+          color: "#0EA5E9",
+          bg: "#F0F9FF",
+          border: "#BAE6FD",
+          impact: "Low",
+          title: "Ready for Live Operations",
+          summary: "Your local NiralayOS installation is active. Insights update automatically as you create bills, reservations, and stock entries.",
+          recommendation: "Visit Settings to configure your GSTIN and create a local backup.",
+          href: "/settings",
+          metrics: [],
+        });
+      }
+
+      setInsights(generated);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    buildInsights();
+  }, [buildInsights]);
+
   return (
-    <div className="p-6 space-y-5 animate-fade-in">
-      {/* Header */}
-      <div className="flex items-start justify-between">
+    <div className="p-4 sm:p-6 space-y-5 animate-fade-in">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center rounded-2xl" style={{ width: 48, height: 48, background: "linear-gradient(135deg, #7C3AED, #9d5bf7)", boxShadow: "0 4px 12px rgba(124,58,237,0.25)" }}>
+          <div
+            className="flex items-center justify-center rounded-2xl shrink-0"
+            style={{
+              width: 48,
+              height: 48,
+              background: "linear-gradient(135deg, #7C3AED, #9d5bf7)",
+              boxShadow: "0 4px 12px rgba(124,58,237,0.25)",
+            }}
+          >
             <Sparkles size={22} className="text-white" />
           </div>
           <div>
-            <h1 className="ndl-page-title">AI Business Insights</h1>
-            <p className="text-text-secondary text-sm mt-0.5">Powered by NiralayOS Intelligence Engine — Updated daily at 6:00 AM</p>
+            <h1 className="ndl-page-title text-xl sm:text-2xl">Operational Insights</h1>
+            <p className="text-text-secondary text-xs sm:text-sm mt-0.5">
+              Live recommendations computed directly from your local billing, occupancy, and stock data
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg" style={{ background: "#F5F3FF", border: "1px solid #EDE9FE" }}>
-          <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#7C3AED" }} />
-          <span className="text-xs font-semibold" style={{ color: "#7C3AED" }}>6 insights today</span>
-        </div>
+        <button onClick={buildInsights} disabled={loading} className="ndl-btn-secondary text-xs">
+          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
+        </button>
       </div>
 
+      {/* Night Brief CTA Card */}
+      <Link
+        href="/night-report"
+        className="ndl-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-primary/25 bg-primary-50/60 hover:border-primary/50 transition-all"
+      >
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-primary text-white flex items-center justify-center shrink-0">
+            <Moon size={20} />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
+              Nightly Owner AI Digest
+            </p>
+            <h2 className="text-base font-bold text-text-primary mt-0.5">
+              {propertyName ? `${propertyName} ` : ""}Night Brief &amp; EOD Counter Audit
+            </h2>
+            <p className="text-xs text-text-secondary mt-0.5">
+              Generate tonight&apos;s executive narrative, payment mode breakdown, WhatsApp summary, and owner email report.
+            </p>
+          </div>
+        </div>
+        <span className="ndl-btn-primary text-xs shrink-0 self-start sm:self-center">
+          Open Night Brief <ArrowRight size={14} />
+        </span>
+      </Link>
+
       {/* Summary bar */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: "Urgent Actions", value: "1", color: "#DC2626", bg: "#FEF2F2" },
-          { label: "High Impact", value: "1", color: "#F59E0B", bg: "#FFFBEB" },
-          { label: "Optimization Tips", value: "2", color: "#155E4B", bg: "#EDF7F3" },
-          { label: "Positive Signals", value: "2", color: "#7C3AED", bg: "#F5F3FF" },
+          {
+            label: "Urgent Actions",
+            value: insights.filter((i) => i.impact === "Urgent").length,
+            color: "#DC2626",
+            bg: "#FEF2F2",
+          },
+          {
+            label: "High Impact",
+            value: insights.filter((i) => i.impact === "High").length,
+            color: "#F59E0B",
+            bg: "#FFFBEB",
+          },
+          {
+            label: "Medium Priority",
+            value: insights.filter((i) => i.impact === "Medium").length,
+            color: "#155E4B",
+            bg: "#EDF7F3",
+          },
+          {
+            label: "Live Signals",
+            value: insights.length,
+            color: "#7C3AED",
+            bg: "#F5F3FF",
+          },
         ].map((s) => (
           <div key={s.label} className="ndl-card p-4" style={{ background: s.bg }}>
-            <p className="text-2xl font-bold" style={{ color: s.color }}>{s.value}</p>
+            <p className="text-2xl font-bold" style={{ color: s.color }}>
+              {s.value}
+            </p>
             <p className="text-xs text-text-secondary mt-1">{s.label}</p>
           </div>
         ))}
       </div>
 
       {/* Insights */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {insights.map((insight, i) => (
-          <div key={i} className="ndl-card p-5 flex flex-col gap-4" style={{ background: insight.bg, borderColor: insight.border }}>
-            <div className="flex items-start gap-3">
-              <div className="flex items-center justify-center rounded-xl shrink-0"
-                style={{ width: 40, height: 40, background: `${insight.color}20` }}>
-                <insight.icon size={18} style={{ color: insight.color }} />
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: insight.color }}>
-                    {insight.category}
-                  </span>
-                  <span className={`ndl-badge text-[10px] font-bold ${impactBadgeStyle[insight.impact]}`}>
-                    {insight.impact} Impact
-                  </span>
+      {loading ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className="ndl-card p-6 animate-pulse h-48" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {insights.map((insight, i) => (
+            <div
+              key={i}
+              className="ndl-card p-5 flex flex-col gap-4"
+              style={{ background: insight.bg, borderColor: insight.border }}
+            >
+              <div className="flex items-start gap-3">
+                <div
+                  className="flex items-center justify-center rounded-xl shrink-0"
+                  style={{ width: 40, height: 40, background: `${insight.color}20` }}
+                >
+                  <insight.icon size={18} style={{ color: insight.color }} />
                 </div>
-                <h3 className="font-bold text-text-primary mt-1">{insight.title}</h3>
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className="text-[10px] font-bold uppercase tracking-widest"
+                      style={{ color: insight.color }}
+                    >
+                      {insight.category}
+                    </span>
+                    <span
+                      className={`ndl-badge text-[10px] font-bold ${impactBadgeStyle[insight.impact]}`}
+                    >
+                      {insight.impact}
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-text-primary mt-1">{insight.title}</h3>
+                </div>
+              </div>
+
+              <p className="text-sm text-text-secondary leading-relaxed">{insight.summary}</p>
+
+              {insight.metrics.length > 0 && (
+                <div className="flex items-center gap-3 flex-wrap">
+                  {insight.metrics.map((m) => (
+                    <div
+                      key={m.label}
+                      className="flex flex-col bg-white rounded-lg px-3 py-2 border border-border/50"
+                    >
+                      <span className="text-[10px] text-text-secondary">{m.label}</span>
+                      <span className="text-sm font-bold text-text-primary">{m.value}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="bg-white/80 rounded-xl p-3 border border-border/40 flex items-center justify-between gap-3">
+                <p className="text-xs text-text-primary font-medium leading-relaxed">
+                  {insight.recommendation}
+                </p>
+                <Link
+                  href={insight.href}
+                  className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                >
+                  Open <ArrowRight size={12} />
+                </Link>
               </div>
             </div>
-
-            <p className="text-sm text-text-secondary leading-relaxed">{insight.summary}</p>
-
-            {/* Metrics */}
-            <div className="flex items-center gap-3 flex-wrap">
-              {insight.metrics.map((m) => (
-                <div key={m.label} className="flex flex-col bg-white rounded-lg px-3 py-2 border border-border/50">
-                  <span className="text-[10px] text-text-secondary">{m.label}</span>
-                  <span className="text-sm font-bold text-text-primary">{m.value}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Recommendation */}
-            <div className="rounded-xl p-3 bg-white border border-border/50">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-text-secondary mb-1">Recommendation</p>
-              <p className="text-sm text-text-primary leading-relaxed">{insight.recommendation}</p>
-            </div>
-
-            <button className="flex items-center gap-1.5 text-sm font-semibold self-start transition-colors" style={{ color: insight.color }}>
-              Take Action <ArrowRight size={14} />
-            </button>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

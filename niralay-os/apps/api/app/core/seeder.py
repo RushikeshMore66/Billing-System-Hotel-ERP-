@@ -42,7 +42,7 @@ def _seed_permissions(db: Session) -> None:
     
     for perm_enum in PermissionEnum:
         if not repo.code_exists(perm_enum.value):
-            module, action = perm_enum.value.split(":")
+            module, action = perm_enum.value.split(":", 1)
             svc.create(PermissionCreate(
                 code=perm_enum.value,
                 module=module,

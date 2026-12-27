@@ -10,7 +10,7 @@ import {
   RefreshCw,
   AlertCircle,
   Plus,
-  Search,
+  X,
 } from "lucide-react";
 import {
   BarChart,
@@ -23,7 +23,12 @@ import {
   AreaChart,
   Area,
 } from "recharts";
-import { dashboardApi, expenseApi, billingApi, type Expense } from "@/services/api";
+import {
+  dashboardApi,
+  expenseApi,
+  type Expense,
+  type ExpenseCategory,
+} from "@/services/api";
 
 function fmt(amount: number): string {
   if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`;
@@ -46,24 +51,43 @@ export default function FinancePage() {
   const [monthlyRevenue, setMonthlyRevenue] = useState<any[]>([]);
   const [cashFlow, setCashFlow] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [expenseTotal, setExpenseTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Add Expense Modal
+  const [showAdd, setShowAdd] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [expForm, setExpForm] = useState({
+    description: "",
+    amount: "",
+    tax_amount: "0",
+    expense_date: todayStr,
+    payment_method: "cash",
+    category_id: "",
+    vendor_name: "",
+  });
+  const [newCatName, setNewCatName] = useState("");
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [finRes, expRes, overviewRes] = await Promise.all([
+      const [finRes, expRes, overviewRes, catRes] = await Promise.all([
         dashboardApi.getFinanceWidget(),
-        expenseApi.list({ size: 10 }),
+        expenseApi.list({ size: 25 }),
         dashboardApi.getOverview(),
+        expenseApi.listCategories().catch(() => ({ data: [] })),
       ]);
       setFinanceWidget(finRes.data);
       setExpenses(expRes.items);
       setExpenseTotal(expRes.total);
       setCashFlow(overviewRes.data.charts.cash_flow_trend ?? []);
       setMonthlyRevenue(overviewRes.data.charts.monthly_revenue ?? []);
+      setCategories(catRes.data ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load finance data");
     } finally {
@@ -74,6 +98,70 @@ export default function FinancePage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const handleCreateExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setFormError(null);
+    try {
+      let catId = expForm.category_id ? Number(expForm.category_id) : undefined;
+      if (newCatName.trim()) {
+        const catCreated = await expenseApi.createCategory({ name: newCatName.trim() });
+        catId = catCreated.data.id;
+      }
+      await expenseApi.create({
+        description: expForm.description.trim(),
+        amount: Number(expForm.amount),
+        tax_amount: Number(expForm.tax_amount) || 0,
+        expense_date: expForm.expense_date,
+        payment_method: expForm.payment_method,
+        category_id: catId,
+        vendor_name: expForm.vendor_name.trim() || undefined,
+      });
+      setShowAdd(false);
+      setExpForm({
+        description: "",
+        amount: "",
+        tax_amount: "0",
+        expense_date: todayStr,
+        payment_method: "cash",
+        category_id: "",
+        vendor_name: "",
+      });
+      setNewCatName("");
+      await fetchData();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to record expense");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const headers = ["Date", "Description", "Category", "Vendor", "Mode", "Amount", "Tax", "Total"];
+    const rows = expenses.map((e) => [
+      e.expense_date,
+      e.description,
+      e.category?.name ?? "",
+      e.vendor_name ?? "",
+      e.payment_method ?? "",
+      e.amount,
+      e.tax_amount,
+      e.total_amount,
+    ]);
+    const csv = [headers, ...rows]
+      .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `expenses-${todayStr}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
 
   const kpis = financeWidget?.kpi;
   const monthlyRev = kpis?.monthly_revenue ?? 0;
@@ -94,8 +182,12 @@ export default function FinancePage() {
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             Refresh
           </button>
-          <button className="ndl-btn-secondary gap-2 text-sm">
-            <Download size={15} /> Export
+          <button
+            onClick={handleExportCsv}
+            disabled={expenses.length === 0}
+            className="ndl-btn-secondary gap-2 text-sm"
+          >
+            <Download size={15} /> Export CSV
           </button>
         </div>
       </div>
@@ -104,7 +196,9 @@ export default function FinancePage() {
         <div className="flex items-center gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
           <AlertCircle size={16} />
           <span className="text-sm">{error}</span>
-          <button onClick={fetchData} className="ml-auto text-xs underline">Retry</button>
+          <button onClick={fetchData} className="ml-auto text-xs underline">
+            Retry
+          </button>
         </div>
       )}
 
@@ -145,7 +239,6 @@ export default function FinancePage() {
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Monthly revenue */}
         <div className="ndl-card p-5">
           <div className="mb-4">
             <h3 className="font-semibold text-text-primary text-sm">Monthly Revenue</h3>
@@ -171,7 +264,6 @@ export default function FinancePage() {
           )}
         </div>
 
-        {/* Cash flow */}
         <div className="ndl-card p-5">
           <div className="mb-4">
             <h3 className="font-semibold text-text-primary text-sm">Cash Flow (30 days)</h3>
@@ -193,7 +285,9 @@ export default function FinancePage() {
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                 <XAxis
                   dataKey="date"
-                  tickFormatter={(v) => new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                  tickFormatter={(v) =>
+                    new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })
+                  }
                   tick={{ fontSize: 10 }}
                   tickLine={false}
                   axisLine={false}
@@ -220,7 +314,13 @@ export default function FinancePage() {
           <h3 className="font-semibold text-text-primary text-sm">Recent Expenses</h3>
           <div className="flex items-center gap-2">
             <span className="text-xs text-text-secondary">{expenseTotal} total</span>
-            <button className="ndl-btn-primary text-xs gap-1.5 px-3 py-1.5">
+            <button
+              onClick={() => {
+                setFormError(null);
+                setShowAdd(true);
+              }}
+              className="ndl-btn-primary text-xs gap-1.5 px-3 py-1.5"
+            >
               <Plus size={12} /> Add Expense
             </button>
           </div>
@@ -241,29 +341,155 @@ export default function FinancePage() {
         ) : (
           <div className="divide-y divide-border">
             {expenses.map((exp) => (
-              <div key={exp.id} className="px-5 py-3 flex items-center gap-4 hover:bg-surface-hover transition-colors">
+              <div key={exp.id} className="px-5 py-3 flex items-center gap-4 hover:bg-background/60 transition-colors">
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-text-primary truncate">{exp.description}</p>
                   <p className="text-xs text-text-secondary">
                     {exp.category?.name ?? "Uncategorised"} ·{" "}
-                    {new Date(exp.expense_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                    {new Date(exp.expense_date).toLocaleDateString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                    {exp.vendor_name ? ` · ${exp.vendor_name}` : ""}
                   </p>
                 </div>
                 <div className="text-right">
                   <p className="text-sm font-bold text-danger">−{fmt(exp.total_amount)}</p>
-                  <p className="text-xs text-text-tertiary">{PM_LABELS[exp.payment_method ?? ""] ?? exp.payment_method ?? "—"}</p>
+                  <p className="text-xs text-text-tertiary">
+                    {PM_LABELS[exp.payment_method ?? ""] ?? exp.payment_method ?? "—"}
+                  </p>
                 </div>
               </div>
             ))}
           </div>
         )}
-
-        {expenseTotal > 10 && (
-          <div className="px-5 py-3 border-t border-border text-center">
-            <button className="text-xs text-primary hover:underline">View all {expenseTotal} expenses →</button>
-          </div>
-        )}
       </div>
+
+      {/* Add Expense Modal */}
+      {showAdd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={handleCreateExpense}
+            className="bg-surface rounded-2xl border border-border shadow-xl w-full max-w-md p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-text-primary">Record Expense</h2>
+              <button type="button" onClick={() => setShowAdd(false)} className="p-1 text-text-secondary">
+                <X size={18} />
+              </button>
+            </div>
+            {formError && <div className="p-3 rounded-lg bg-red-50 text-red-700 text-xs">{formError}</div>}
+            <div className="space-y-3">
+              <div>
+                <label className="ndl-label block mb-1 text-xs">Description</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Electricity Bill / Kitchen Supplies"
+                  className="ndl-input text-sm"
+                  value={expForm.description}
+                  onChange={(e) => setExpForm({ ...expForm, description: e.target.value })}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="ndl-label block mb-1 text-xs">Amount (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    min="0.01"
+                    step="0.01"
+                    className="ndl-input text-sm"
+                    value={expForm.amount}
+                    onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="ndl-label block mb-1 text-xs">Tax (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="ndl-input text-sm"
+                    value={expForm.tax_amount}
+                    onChange={(e) => setExpForm({ ...expForm, tax_amount: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="ndl-label block mb-1 text-xs">Date</label>
+                  <input
+                    type="date"
+                    required
+                    className="ndl-input text-sm"
+                    value={expForm.expense_date}
+                    onChange={(e) => setExpForm({ ...expForm, expense_date: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="ndl-label block mb-1 text-xs">Payment Mode</label>
+                  <select
+                    className="ndl-input text-sm"
+                    value={expForm.payment_method}
+                    onChange={(e) => setExpForm({ ...expForm, payment_method: e.target.value })}
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="credit_card">Credit Card</option>
+                    <option value="debit_card">Debit Card</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="ndl-label block mb-1 text-xs">Category</label>
+                <select
+                  className="ndl-input text-sm"
+                  value={expForm.category_id}
+                  onChange={(e) => setExpForm({ ...expForm, category_id: e.target.value })}
+                >
+                  <option value="">Uncategorized (or type new below)</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="ndl-label block mb-1 text-xs">Or New Category</label>
+                  <input
+                    type="text"
+                    placeholder="Utilities"
+                    className="ndl-input text-sm"
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="ndl-label block mb-1 text-xs">Vendor (optional)</label>
+                  <input
+                    type="text"
+                    placeholder="Vendor name"
+                    className="ndl-input text-sm"
+                    value={expForm.vendor_name}
+                    onChange={(e) => setExpForm({ ...expForm, vendor_name: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowAdd(false)} className="ndl-btn-secondary text-xs">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="ndl-btn-primary text-xs">
+                {saving ? "Saving..." : "Record Expense"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

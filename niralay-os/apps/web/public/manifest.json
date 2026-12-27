@@ -1,0 +1,19 @@
+{
+  "name": "Niralay Resort Billing",
+  "short_name": "NiralayOS",
+  "description": "Niralay Resort & Restaurant Billing, Reservations, and Nightly Owner Brief",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F7F8FA",
+  "theme_color": "#155E4B",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

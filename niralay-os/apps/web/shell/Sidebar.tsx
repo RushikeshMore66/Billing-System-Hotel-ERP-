@@ -15,7 +15,9 @@ import {
   HelpCircle,
   ChevronRight,
   Sparkles,
+  Moon,
   Building2,
+  BookOpen,
 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -29,6 +31,7 @@ const navSections = [
       { label: "Reservations", icon: CalendarCheck, href: "/reservations" },
       { label: "Rooms", icon: BedDouble, href: "/rooms" },
       { label: "Restaurant", icon: UtensilsCrossed, href: "/restaurant" },
+      { label: "Menu & Rates", icon: BookOpen, href: "/menu" },
       { label: "Billing & POS", icon: Receipt, href: "/billing" },
     ],
   },
@@ -39,6 +42,7 @@ const navSections = [
       { label: "Employees", icon: Users, href: "/employees" },
       { label: "Finance", icon: BarChart3, href: "/finance" },
       { label: "AI Insights", icon: Sparkles, href: "/ai-insights" },
+      { label: "Night Brief", icon: Moon, href: "/night-report" },
     ],
   },
   {
@@ -55,9 +59,10 @@ const navSections = [
 interface SidebarProps {
   collapsed?: boolean;
   onToggle?: () => void;
+  onNavigate?: () => void;
 }
 
-export function Sidebar({ collapsed = false }: SidebarProps) {
+export function Sidebar({ collapsed = false, onNavigate }: SidebarProps) {
   const pathname = usePathname();
   const { user } = useAuth();
 
@@ -114,7 +119,12 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
               {section.items.map((item) => {
                 const active = isActive(item.href);
                 return (
-                  <Link key={item.href} href={item.href} title={item.label}>
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    onClick={() => onNavigate?.()}
+                  >
                     <div
                       className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium cursor-pointer transition-all duration-150 ${
                         active
@@ -146,8 +156,8 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
       </nav>
 
       {/* ── User Profile ── */}
-      <div className="shrink-0 px-3 pb-4 pt-3 border-t border-border">
-        <Link href="/settings" passHref>
+      <div className="shrink-0 px-3 pb-4 pt-3 border-t border-border safe-bottom">
+        <Link href="/settings" passHref onClick={() => onNavigate?.()}>
           <div
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-background cursor-pointer transition-all duration-150 ${
               collapsed ? "justify-center" : ""
