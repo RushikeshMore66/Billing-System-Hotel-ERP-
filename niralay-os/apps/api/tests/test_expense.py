@@ -118,8 +118,8 @@ class TestExpenses:
         r = superuser_client.get("/api/v1/expenses")
         assert r.status_code == 200
         body = r.json()
-        assert "items" in body
-        assert "total" in body
+        assert "data" in body
+        assert "pagination" in body
 
     def test_list_expenses_with_search(self, superuser_client: TestClient) -> None:
         r = superuser_client.get("/api/v1/expenses?search=Salary")

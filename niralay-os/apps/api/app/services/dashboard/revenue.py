@@ -92,7 +92,10 @@ class RevenueService:
             from sqlalchemy import select, func, extract
             from app.models.billing import Bill
 
-            today = datetime.now(timezone.utc).date()
+            from datetime import date as _date
+            from app.services.dashboard import metrics
+
+            today = _date.today()
             yesterday = today - timedelta(days=1)
 
             def _day_rev(d) -> tuple[float, float, float]:
@@ -116,13 +119,14 @@ class RevenueService:
                 else 0.0
             )
 
+            split = metrics.day_revenue(self._db, today)
             return KPIRevenue(
                 today=round(today_rev, 2),
                 yesterday=round(yest_rev, 2),
                 change_pct=change_pct,
-                hotel_revenue=today_hotel,
-                restaurant_revenue=today_rest,
-                other_revenue=round(today_rev * 0.07, 2),
+                hotel_revenue=split.room,
+                restaurant_revenue=split.restaurant,
+                other_revenue=split.other,
             )
         except Exception:
             return KPIRevenue(

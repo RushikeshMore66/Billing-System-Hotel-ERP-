@@ -15,6 +15,13 @@ from __future__ import annotations
 
 from app.core.settings import get_settings
 
+LAN_ORIGIN_REGEX = (
+    r"^https?://(localhost|127\.0\.0\.1"
+    r"|192\.168\.\d{1,3}\.\d{1,3}"
+    r"|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+    r"|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$"
+)
+
 
 def build_cors_kwargs() -> dict:
     """
@@ -24,9 +31,12 @@ def build_cors_kwargs() -> dict:
     the CORS settings trivial.
     """
     cfg = get_settings()
-    return {
+    kwargs: dict = {
         "allow_origins": cfg.ALLOWED_ORIGINS,
         "allow_credentials": cfg.ALLOW_CREDENTIALS,
         "allow_methods": cfg.ALLOWED_METHODS,
         "allow_headers": cfg.ALLOWED_HEADERS,
     }
+    if cfg.ALLOW_LAN_ORIGINS or not cfg.is_production:
+        kwargs["allow_origin_regex"] = LAN_ORIGIN_REGEX
+    return kwargs

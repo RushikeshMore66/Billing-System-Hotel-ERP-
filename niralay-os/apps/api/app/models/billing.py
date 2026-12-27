@@ -67,13 +67,13 @@ class Bill(AuditMixin, Base):
         Integer,
         ForeignKey("reservations.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
+        # index handled by ix_bills_reservation_id in __table_args__
     )
     guest_id: Mapped[Optional[int]] = mapped_column(
         Integer,
         ForeignKey("guests.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
+        # index handled by ix_bills_guest_id in __table_args__
     )
     table_number: Mapped[Optional[str]] = mapped_column(
         String(20),
@@ -131,7 +131,7 @@ class Bill(AuditMixin, Base):
         nullable=False,
         default="draft",
         comment="draft | issued | paid | partially_paid | void | refunded",
-        index=True,
+        # index handled by ix_bills_status in __table_args__
     )
 
     # Billing details
@@ -193,7 +193,7 @@ class BillItem(Base):
         Integer,
         ForeignKey("bills.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
+        # index handled by ix_bill_items_bill_id in __table_args__
     )
 
     # What this line represents
@@ -278,7 +278,7 @@ class Payment(AuditMixin, Base):
         Integer,
         ForeignKey("bills.id", ondelete="RESTRICT"),
         nullable=False,
-        index=True,
+        # index handled by ix_payments_bill_id in __table_args__
     )
 
     payment_method_id: Mapped[Optional[int]] = mapped_column(
@@ -303,7 +303,7 @@ class Payment(AuditMixin, Base):
         nullable=False,
         default="success",
         comment="pending | success | failed | refunded",
-        index=True,
+        # index handled by ix_payments_status in __table_args__
     )
 
     # Reference / transaction ID (for UPI, card, bank transfer)

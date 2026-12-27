@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=_API_ROOT / ".env",
+        # Later files override earlier ones; .env.production.local is gitignored.
+        env_file=(_API_ROOT / ".env", _API_ROOT / ".env.production.local"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -61,6 +62,7 @@ class Settings(BaseSettings):
     ALLOW_CREDENTIALS: bool = True
     ALLOWED_METHODS: list[str] = ["*"]
     ALLOWED_HEADERS: list[str] = ["*"]
+    ALLOW_LAN_ORIGINS: bool = True
 
     # ------------------------------------------------------------------
     # Database
@@ -87,6 +89,8 @@ class Settings(BaseSettings):
                 f"postgresql://{self.DATABASE_USER}:{self.DATABASE_PASSWORD}"
                 f"@{self.DATABASE_HOST}:{self.DATABASE_PORT}/{self.DATABASE_NAME}"
             )
+        elif self.DATABASE_URL.startswith("postgres://"):
+            self.DATABASE_URL = "postgresql://" + self.DATABASE_URL[len("postgres://"):]
         return self
 
     # ------------------------------------------------------------------
@@ -99,6 +103,25 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=1)
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1, le=90)
+
+    # ------------------------------------------------------------------
+    # Supabase Auth (hybrid mode keeps local LAN JWT auth working when off)
+    # ------------------------------------------------------------------
+    SUPABASE_AUTH_ENABLED: bool = False
+    SUPABASE_URL: str = ""
+    SUPABASE_PUBLISHABLE_KEY: str = ""
+    SUPABASE_JWT_SECRET: str = ""
+    SUPABASE_JWT_AUDIENCE: str = "authenticated"
+    SUPABASE_JWKS_URL: str = ""
+    SUPABASE_ALLOW_LOCAL_LOGIN: bool = True
+
+    # ------------------------------------------------------------------
+    # Public API abuse protection (requests per minute per client IP; 0 = off)
+    # ------------------------------------------------------------------
+    PUBLIC_READ_RATE_LIMIT_PER_MINUTE: int = Field(default=60, ge=0)
+    PUBLIC_BOOKING_RATE_LIMIT_PER_MINUTE: int = Field(default=5, ge=0)
+    # Set true only behind a reverse proxy that appends X-Forwarded-For
+    TRUST_PROXY_HEADERS: bool = False
 
     # ------------------------------------------------------------------
     # Account lockout
@@ -143,6 +166,13 @@ class Settings(BaseSettings):
     EMAILS_FROM_NAME: str = "NiralayOS"
     EMAILS_FROM_ADDRESS: str = "noreply@niralayos.com"
 
+    # ------------------------------------------------------------------
+    # Nightly Owner Digest & Optional AI Enhancement
+    # ------------------------------------------------------------------
+    OWNER_REPORT_EMAIL: str = ""
+    GEMINI_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""
+
 
     # ------------------------------------------------------------------
     # Property helpers
@@ -175,20 +205,37 @@ class Settings(BaseSettings):
             raise ValueError("LOG_FORMAT must be 'json' or 'text'")
         return v
 
-    @field_validator("SECRET_KEY")
-    @classmethod
-    def validate_secret_key_in_production(cls, v: str) -> str:
-        # We cannot check ENVIRONMENT here since validators run before
-        # model_validator; this is a basic entropy check.
-        if v == "CHANGE_ME_IN_PRODUCTION_use_openssl_rand_hex_32":
-            import os
-            env = os.getenv("ENVIRONMENT", "development").lower()
-            if env == "production":
-                raise ValueError(
-                    "SECRET_KEY must be changed before running in production. "
-                    "Generate one with: openssl rand -hex 32"
-                )
-        return v
+    @model_validator(mode="after")
+    def _reject_insecure_production_config(self) -> "Settings":
+        """Refuse to boot in production with development defaults."""
+        if not self.is_production:
+            return self
+        if "ALLOW_LAN_ORIGINS" not in self.model_fields_set:
+            self.ALLOW_LAN_ORIGINS = False
+        problems: list[str] = []
+        if self.SECRET_KEY.startswith("CHANGE_ME"):
+            problems.append("SECRET_KEY (generate with: openssl rand -hex 32)")
+        if self.ADMIN_PASSWORD == "Admin@NiralayOS2024!" or self.ADMIN_PASSWORD.startswith("CHANGE_ME"):
+            problems.append("ADMIN_PASSWORD")
+        if self.DATABASE_PASSWORD in ("password", "CHANGE_ME") and "DATABASE_URL" not in self.model_fields_set:
+            problems.append("DATABASE_PASSWORD")
+        if self.DEBUG:
+            problems.append("DEBUG must be false")
+        if "*" in self.ALLOWED_ORIGINS:
+            problems.append("ALLOWED_ORIGINS must not contain '*'")
+        if self.SUPABASE_AUTH_ENABLED and not (
+            self.SUPABASE_URL.strip()
+            or self.SUPABASE_JWKS_URL.strip()
+            or self.SUPABASE_JWT_SECRET.strip()
+        ):
+            problems.append(
+                "SUPABASE_URL (or SUPABASE_JWKS_URL / SUPABASE_JWT_SECRET) is required when SUPABASE_AUTH_ENABLED=true"
+            )
+        if problems:
+            raise ValueError(
+                "Insecure production configuration: " + "; ".join(problems)
+            )
+        return self
 
 
 @lru_cache(maxsize=1)

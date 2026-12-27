@@ -82,8 +82,9 @@ class Expense(AuditMixin, Base):
         Integer,
         ForeignKey("expense_categories.id", ondelete="SET NULL"),
         nullable=True,
-        index=True,
+        # index handled by ix_expenses_category_id in __table_args__
     )
+
     description: Mapped[str] = mapped_column(String(500), nullable=False)
     amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),

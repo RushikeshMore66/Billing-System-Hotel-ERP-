@@ -1,0 +1,66 @@
+services:
+  - type: web
+    name: niralay-os-api
+    runtime: docker
+    plan: starter            # always-on; free tier sleeps and has no persistent disk
+    region: singapore        # pick the region closest to your Supabase project
+    autoDeploy: true
+    rootDir: niralay-os/apps/api
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health/ready
+    disk:
+      name: uploads
+      mountPath: /app/uploads
+      sizeGB: 1
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: ALLOW_LAN_ORIGINS
+        value: "false"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: LOG_FORMAT
+        value: json
+      - key: UPLOAD_PATH
+        value: /app/uploads
+      # Keep total connections under the Supabase session-pooler client limit.
+      - key: DATABASE_POOL_SIZE
+        value: "5"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "5"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_FULL_NAME
+        value: System Administrator
+      - key: SUPABASE_AUTH_ENABLED
+        value: "true"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_AUDIENCE
+        value: authenticated
+      - key: SUPABASE_ALLOW_LOCAL_LOGIN
+        value: "false"
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: OWNER_REPORT_EMAIL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false

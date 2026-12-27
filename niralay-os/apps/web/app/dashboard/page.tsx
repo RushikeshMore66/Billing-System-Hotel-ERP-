@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { usePolling } from "@/hooks/usePolling";
+import Link from "next/link";
 import {
   TrendingUp,
   BedDouble,
@@ -17,6 +19,9 @@ import {
   AlertCircle,
   Wallet,
   Package,
+  Moon,
+  ArrowRight,
+  Sparkles,
 } from "lucide-react";
 import {
   AreaChart,
@@ -60,7 +65,7 @@ const levelConfig: Record<string, { label: string; dotColor: string }> = {
 
 function KPISkeleton() {
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {Array.from({ length: 4 }).map((_, i) => (
         <div key={i} className="ndl-card p-5 animate-pulse">
           <div className="h-4 w-24 bg-gray-200 rounded mb-3" />
@@ -119,16 +124,16 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchDashboard = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchDashboard = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await dashboardApi.getOverview();
       setData(res.data);
+      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load dashboard data");
+      if (!silent) setError(err instanceof Error ? err.message : "Failed to load dashboard data");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -136,15 +141,17 @@ export default function DashboardPage() {
     fetchDashboard();
   }, [fetchDashboard]);
 
+  usePolling(() => fetchDashboard(true), 8000);
+
   const kpis = data?.kpis;
 
   return (
-    <div className="p-6 space-y-5 animate-fade-in">
+    <div className="p-4 sm:p-6 space-y-5 animate-fade-in">
       {/* Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="ndl-page-title">Dashboard</h1>
-          <p className="text-text-secondary text-sm mt-1">
+          <h1 className="ndl-page-title text-xl sm:text-2xl">Dashboard</h1>
+          <p className="text-text-secondary text-xs sm:text-sm mt-1">
             Live overview of your property
             {data?.as_of && (
               <span className="ml-2 text-text-tertiary text-xs">
@@ -154,8 +161,8 @@ export default function DashboardPage() {
           </p>
         </div>
         <button
-          onClick={fetchDashboard}
-          className="ndl-btn-secondary gap-2"
+          onClick={() => fetchDashboard()}
+          className="ndl-btn-secondary gap-2 text-xs sm:text-sm"
           disabled={loading}
           title="Refresh"
         >
@@ -164,12 +171,45 @@ export default function DashboardPage() {
         </button>
       </div>
 
+      {/* Night Brief & EOD Summary Banner */}
+      <Link
+        href="/night-report"
+        className="block rounded-2xl p-4 sm:p-5 text-white shadow-sm hover:shadow-md transition-all group"
+        style={{
+          background: "linear-gradient(135deg, #155E4B 0%, #0F4738 60%, #1B3B48 100%)",
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center shrink-0">
+              <Moon size={20} className="text-[#D4AF37]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-white/95 inline-flex items-center gap-1">
+                  <Sparkles size={10} /> Owner Digest
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-bold mt-1">
+                Night Brief &amp; EOD Summary
+              </h2>
+              <p className="text-xs sm:text-sm text-white/80 mt-0.5">
+                View tonight&apos;s AI executive digest, cash/UPI reconciliation, WhatsApp copy &amp; owner email report.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold bg-white text-[#155E4B] px-4 py-2.5 rounded-xl shrink-0 self-start sm:self-center group-hover:translate-x-0.5 transition-transform">
+            Open Night Brief <ArrowRight size={14} />
+          </span>
+        </div>
+      </Link>
+
       {/* Error state */}
       {error && (
         <div className="flex items-center gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
           <AlertCircle size={16} />
           <span className="text-sm font-medium">{error}</span>
-          <button onClick={fetchDashboard} className="ml-auto text-xs underline">Retry</button>
+          <button onClick={() => fetchDashboard()} className="ml-auto text-xs underline">Retry</button>
         </div>
       )}
 
@@ -177,7 +217,7 @@ export default function DashboardPage() {
       {loading && !data ? (
         <KPISkeleton />
       ) : kpis ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <KPICard
             label="Today's Revenue"
             value={fmt(kpis.revenue.today)}
@@ -212,7 +252,7 @@ export default function DashboardPage() {
 
       {/* Secondary KPI row */}
       {kpis && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <KPICard
             label="Restaurant Orders"
             value={String(kpis.restaurant.active_orders)}
@@ -267,7 +307,7 @@ export default function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis dataKey="day" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis tickFormatter={(v) => fmt(v)} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
-                  <Tooltip formatter={(v: number) => [fmt(v), ""]} />
+                  <Tooltip formatter={(v) => [fmt(Number(v)), ""]} />
                   <Area type="monotone" dataKey="revenue" stroke="#155E4B" fill="url(#revGrad)" strokeWidth={2} name="This Week" />
                   <Area type="monotone" dataKey="last_week" stroke="#ABB9CF" fill="none" strokeDasharray="4 4" strokeWidth={1.5} name="Last Week" />
                 </AreaChart>
@@ -293,7 +333,7 @@ export default function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                   <YAxis tickFormatter={(v) => fmt(v)} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
-                  <Tooltip formatter={(v: number) => [fmt(v), ""]} />
+                  <Tooltip formatter={(v) => [fmt(Number(v)), ""]} />
                   <Bar dataKey="hotel" fill="#155E4B" name="Hotel" radius={[3, 3, 0, 0]} />
                   <Bar dataKey="restaurant" fill="#A7D3C5" name="Restaurant" radius={[3, 3, 0, 0]} />
                 </BarChart>
@@ -312,7 +352,7 @@ export default function DashboardPage() {
         {/* Today's reservations */}
         <div className="lg:col-span-2 ndl-card overflow-hidden">
           <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-            <h3 className="font-semibold text-text-primary text-sm">Today's Reservations</h3>
+            <h3 className="font-semibold text-text-primary text-sm">Today&apos;s Reservations</h3>
             <span className="text-xs text-text-secondary">
               {data?.today_reservations?.length ?? 0} records
             </span>

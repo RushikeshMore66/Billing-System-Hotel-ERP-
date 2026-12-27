@@ -1,15 +1,24 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/providers/AuthProvider";
 import "../styles/globals.css";
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: "cover",
+  themeColor: "#155E4B",
+};
+
 export const metadata: Metadata = {
   title: {
-    default: "NiralayOS — Luxury Resort & Restaurant Management",
+    default: "NiralayOS — Niralay Resort Billing & Operations",
     template: "%s | NiralayOS",
   },
   description:
-    "NiralayOS is a premium hospitality operating system for luxury resorts and restaurants. Manage reservations, rooms, billing, inventory, and finance from a single unified platform.",
+    "NiralayOS is the resort & restaurant hospitality operating system for Niralay Resort. Manage reservations, rooms, billing, inventory, finance, and nightly owner briefs.",
   keywords: [
+    "Niralay Resort",
     "hotel management",
     "resort PMS",
     "restaurant billing",
@@ -17,6 +26,17 @@ export const metadata: Metadata = {
     "NiralayOS",
   ],
   authors: [{ name: "Niralay Software" }],
+  applicationName: "Niralay Resort Billing",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "NiralayOS",
+  },
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/icon.svg", type: "image/svg+xml" }],
+  },
   robots: "noindex, nofollow",
 };
 
@@ -39,7 +59,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="bg-background font-sans antialiased">
+      <body className="bg-background font-sans antialiased overflow-x-hidden">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

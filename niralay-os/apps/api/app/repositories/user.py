@@ -33,6 +33,14 @@ class UserRepository(BaseRepository[User]):
     def get_by_uuid(self, user_uuid: UUID | str) -> Optional[User]:
         return self.db.query(User).filter(User.uuid == user_uuid).first()
 
+    def get_by_supabase_user_id(self, supabase_user_id: UUID | str) -> Optional[User]:
+        return self.db.query(User).filter(User.supabase_user_id == supabase_user_id).first()
+
+    def link_supabase_user(self, user: User, supabase_user_id: UUID) -> User:
+        user.supabase_user_id = supabase_user_id
+        self.db.flush()
+        return user
+
     def get_by_reset_token(self, token: str) -> Optional[User]:
         return (
             self.db.query(User)

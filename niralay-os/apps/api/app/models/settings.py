@@ -127,3 +127,24 @@ class BusinessSettings(AuditMixin, Base):
         comment="Minimum advance payment as % of total (0 = none required)",
     )
     additional_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # ── Night audit & owner reporting ─────────────────────────────────────
+    owner_report_email: Mapped[Optional[str]] = mapped_column(
+        String(320),
+        nullable=True,
+        comment="Owner email address for automated night audit digests",
+    )
+    night_audit_time: Mapped[str] = mapped_column(
+        String(5),
+        nullable=False,
+        default="22:00",
+        server_default="22:00",
+        comment="Local 24h time HH:MM when auto night audit runs",
+    )
+    night_audit_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+        comment="Enable automatic nightly brief generation and email",
+    )

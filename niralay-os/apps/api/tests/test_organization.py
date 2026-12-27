@@ -36,9 +36,10 @@ class TestDepartments:
     def test_cannot_delete_system_department(self, superuser_client: TestClient) -> None:
         # RECEPTION is a system department seeded in migration
         lst = superuser_client.get("/api/v1/organization/departments?search=Reception")
-        items = lst.json()["items"]
+        body = lst.json()
+        items = body.get("data", body.get("items", []))
         if not items:
-            pytest.skip("RECEPTION department not found — seeder may not have run in test DB")
+            pytest.skip("RECEPTION department not found - seeder may not have run in test DB")
         dept_id = items[0]["id"]
         r = superuser_client.delete(f"/api/v1/organization/departments/{dept_id}")
         assert r.status_code == 403

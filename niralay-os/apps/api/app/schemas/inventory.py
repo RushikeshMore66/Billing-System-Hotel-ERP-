@@ -202,7 +202,7 @@ class InventoryItemOut(BaseModel):
 # StockMovement
 # ---------------------------------------------------------------------------
 class StockMovementCreate(BaseModel):
-    item_id: int
+    item_id: int = 0  # Set from URL path parameter
     movement_type: str
     quantity: Decimal = Field(..., gt=0)
     unit_cost: Optional[Decimal] = Field(None, ge=0)

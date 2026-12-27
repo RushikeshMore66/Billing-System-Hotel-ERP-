@@ -14,11 +14,18 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_db, get_current_active_user, require_permission
+from app.api.dependencies import get_db, require_owner, require_permission
 from app.models.user import User
 from app.schemas.base import PaginatedResponse, SuccessResponse
 from app.schemas.auth import MessageResponse
-from app.schemas.user import UserCreate, UserListOut, UserOut, UserUpdate
+from app.schemas.user import (
+    AdminResetPasswordRequest,
+    UserCreate,
+    UserListOut,
+    UserOut,
+    UserUpdate,
+)
+from app.services.audit import AuditService
 from app.services.user import UserService
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -49,13 +56,13 @@ def list_users(
     "",
     response_model=SuccessResponse[UserOut],
     status_code=status.HTTP_201_CREATED,
-    summary="Create a new user",
-    description="Creates a user with password hashing and optional role assignment. Requires `user:create`.",
+    summary="Create a new user (Owner only)",
+    description="Creates a user with password hashing and optional role assignment. Strictly restricted to the Owner account.",
 )
 def create_user(
     body: UserCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("user:create")),
+    current_user: User = Depends(require_owner),
 ) -> SuccessResponse[UserOut]:
     svc = UserService(db)
     user = svc.create(data=body, created_by=str(current_user.uuid))
@@ -82,14 +89,14 @@ def get_user(
     "/{user_id}",
     response_model=SuccessResponse[UserOut],
     status_code=status.HTTP_200_OK,
-    summary="Update a user",
-    description="Partial update. Requires `user:update`.",
+    summary="Update a user (Owner only)",
+    description="Partial update. Strictly restricted to the Owner account.",
 )
 def update_user(
     user_id: int,
     body: UserUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("user:update")),
+    current_user: User = Depends(require_owner),
 ) -> SuccessResponse[UserOut]:
     svc = UserService(db)
     user = svc.update(user_id=user_id, data=body, updated_by=str(current_user.uuid))
@@ -100,14 +107,43 @@ def update_user(
     "/{user_id}",
     response_model=SuccessResponse[MessageResponse],
     status_code=status.HTTP_200_OK,
-    summary="Deactivate a user",
-    description="Soft-deletes the user record. Requires `user:delete`.",
+    summary="Deactivate a user (Owner only)",
+    description="Soft-deletes the user record. Strictly restricted to the Owner account.",
 )
 def delete_user(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("user:delete")),
+    current_user: User = Depends(require_owner),
 ) -> SuccessResponse[MessageResponse]:
     svc = UserService(db)
     svc.deactivate(user_id=user_id, deleted_by=str(current_user.uuid))
     return SuccessResponse.of(data=MessageResponse(message="User deactivated"))
+
+
+@router.post(
+    "/{user_id}/reset-password",
+    response_model=SuccessResponse[MessageResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Set or reset a staff member's password (Owner only)",
+    description="Allows the Owner account to set a new password, clear lockouts, and revoke old sessions.",
+)
+def admin_reset_password(
+    user_id: int,
+    body: AdminResetPasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_owner),
+) -> SuccessResponse[MessageResponse]:
+    svc = UserService(db)
+    target = svc.admin_reset_password(
+        user_id=user_id,
+        new_password=body.new_password,
+        updated_by=str(current_user.uuid),
+    )
+    AuditService(db).log(
+        "PASSWORD_RESET_BY_ADMIN",
+        actor_id=current_user.id,
+        actor_uuid=str(current_user.uuid),
+        resource_type="user",
+        resource_id=str(target.uuid),
+    )
+    return SuccessResponse.of(data=MessageResponse(message="Password updated successfully"))

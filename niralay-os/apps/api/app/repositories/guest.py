@@ -29,3 +29,23 @@ class GuestRepository(BaseRepository[Guest]):
         stmt = stmt.offset(skip).limit(limit)
         items = self.db.scalars(stmt).all()
         return items, total
+
+    def find_by_email(self, email: str) -> Optional[Guest]:
+        """
+        Return the most-recently-created active guest matching this email address.
+
+        Used by the public booking flow to deduplicate guests:
+        if a guest books again with the same email, we reuse their existing
+        profile rather than creating a duplicate.
+        """
+        if not email:
+            return None
+        return (
+            self.db.query(Guest)
+            .filter(
+                Guest.email == email.lower().strip(),
+                Guest.is_active.is_(True),
+            )
+            .order_by(Guest.created_at.desc())
+            .first()
+        )

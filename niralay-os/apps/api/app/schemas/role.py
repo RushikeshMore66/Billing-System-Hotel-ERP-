@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 # Permission schemas
 # ---------------------------------------------------------------------------
 class PermissionCreate(BaseModel):
-    code: str = Field(..., pattern=r"^[a-z_]+:[a-z_]+$", description="module:action format")
+    code: str = Field(..., pattern=r"^[a-z_]+(:[a-z_]+)+$", description="module:action format (supports module:sub:action)")
     module: str = Field(..., min_length=1, max_length=80)
     action: str = Field(..., min_length=1, max_length=80)
     description: Optional[str] = None

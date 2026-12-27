@@ -90,6 +90,14 @@ def get_current_user(
     """
     Decode the bearer JWT and return the authenticated User.
 
+    Supports hybrid authentication:
+      - When ``SUPABASE_AUTH_ENABLED=true``, Supabase Auth JWTs are verified
+        cryptographically (JWKS or legacy HS256 secret) and mapped to a local
+        ``users`` record by ``supabase_user_id`` (or auto-linked by email on
+        first login).
+      - Local NiralayOS JWTs remain accepted when ``SUPABASE_ALLOW_LOCAL_LOGIN=true``
+        (default) so resort LAN deployments work without external services.
+
     Raises HTTP 401 if the token is missing, invalid, or expired.
     """
     if credentials is None:
@@ -99,8 +107,78 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    from app.core.supabase_auth import is_supabase_token, verify_supabase_token
+    from app.repositories.user import UserRepository
+    from uuid import UUID
+
+    cfg = _get_settings()
+    token = credentials.credentials
+    user_repo = UserRepository(db)
+
+    # ------------------------------------------------------------------
+    # Path 1: Supabase Auth JWT
+    # ------------------------------------------------------------------
+    if cfg.SUPABASE_AUTH_ENABLED and (
+        is_supabase_token(token) or not cfg.SUPABASE_ALLOW_LOCAL_LOGIN
+    ):
+        try:
+            claims = verify_supabase_token(token)
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Access token has expired.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        except jwt.InvalidTokenError:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid access token.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        try:
+            supabase_uid = UUID(claims.sub)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Malformed token subject.",
+            )
+
+        user = user_repo.get_by_supabase_user_id(supabase_uid)
+        if not user and claims.email:
+            candidate = user_repo.get_by_email(claims.email)
+            if candidate:
+                if candidate.supabase_user_id is None:
+                    user = user_repo.link_supabase_user(candidate, supabase_uid)
+                elif candidate.supabase_user_id == supabase_uid:
+                    user = candidate
+                else:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Account is linked to a different identity.",
+                    )
+
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is not registered as staff in NiralayOS. Contact an administrator.",
+            )
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found or deactivated.",
+            )
+
+        request.state.jti = claims.session_id or claims.sub
+        request.state.auth_provider = "supabase"
+        request.state.current_user = user
+        return user
+
+    # ------------------------------------------------------------------
+    # Path 2: Local NiralayOS JWT
+    # ------------------------------------------------------------------
     try:
-        payload = decode_token(credentials.credentials)
+        payload = decode_token(token)
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -120,15 +198,12 @@ def get_current_user(
             detail="Refresh token cannot be used here.",
         )
 
-    from app.repositories.user import UserRepository
-    from uuid import UUID
-
     try:
         user_uuid = UUID(payload.sub)
     except ValueError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed token subject.")
 
-    user = UserRepository(db).get_by_uuid(user_uuid)
+    user = user_repo.get_by_uuid(user_uuid)
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -137,6 +212,7 @@ def get_current_user(
 
     # Store JTI on request state for logout / audit use
     request.state.jti = payload.jti
+    request.state.auth_provider = "local"
     request.state.current_user = user
     return user
 
@@ -154,6 +230,23 @@ def get_current_active_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is not active.",
+        )
+    return current_user
+
+
+def is_owner_user(user: User) -> bool:
+    """Return True if the user is the Resort Owner (superuser or super_admin role)."""
+    return bool(user.is_superuser or any(r.slug == "super_admin" for r in user.roles))
+
+
+def require_owner(
+    current_user: User = Depends(get_current_active_user),
+) -> User:
+    """Restrict an endpoint strictly to the Owner account."""
+    if not is_owner_user(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the Owner account can create or manage staff accounts, roles, and passwords.",
         )
     return current_user
 

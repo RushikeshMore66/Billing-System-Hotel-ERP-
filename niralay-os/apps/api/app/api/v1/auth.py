@@ -15,10 +15,12 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_active_user, get_db
+from app.api.dependencies import get_current_active_user, get_db, get_settings
+from app.core.settings import Settings
+from app.middleware.rate_limit import client_ip
 from app.models.user import User
 from app.schemas.auth import (
     ChangePasswordRequest,
@@ -38,11 +40,34 @@ from app.services.user import UserService
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-def _get_client_ip(request: Request) -> Optional[str]:
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else None
+def _get_client_ip(request: Request, cfg: Settings) -> Optional[str]:
+    resolved = client_ip(request, cfg.TRUST_PROXY_HEADERS)
+    return None if resolved == "unknown" else resolved
+
+
+# ---------------------------------------------------------------------------
+# Public auth configuration (no secrets)
+# ---------------------------------------------------------------------------
+@router.get(
+    "/config",
+    response_model=SuccessResponse[dict],
+    status_code=status.HTTP_200_OK,
+    summary="Get public authentication mode configuration",
+)
+def get_auth_config(
+    cfg: Settings = Depends(get_settings),
+) -> SuccessResponse[dict]:
+    data: dict[str, object] = {
+        "supabase_auth_enabled": cfg.SUPABASE_AUTH_ENABLED,
+        "allow_local_login": (not cfg.SUPABASE_AUTH_ENABLED) or cfg.SUPABASE_ALLOW_LOCAL_LOGIN,
+        "supabase_url": cfg.SUPABASE_URL.rstrip("/") if cfg.SUPABASE_AUTH_ENABLED else "",
+    }
+    if cfg.SUPABASE_AUTH_ENABLED and cfg.SUPABASE_PUBLISHABLE_KEY.strip():
+        data["supabase_publishable_key"] = cfg.SUPABASE_PUBLISHABLE_KEY.strip()
+    return SuccessResponse.of(
+        data=data,
+        message="Auth configuration",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -59,12 +84,18 @@ def login(
     body: LoginRequest,
     request: Request,
     db: Session = Depends(get_db),
+    cfg: Settings = Depends(get_settings),
 ) -> SuccessResponse[TokenResponse]:
+    if cfg.SUPABASE_AUTH_ENABLED and not cfg.SUPABASE_ALLOW_LOCAL_LOGIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Local password login is disabled. Please sign in with Supabase Auth.",
+        )
     svc = AuthService(db)
     tokens = svc.login(
         email=body.email,
         password=body.password,
-        ip_address=_get_client_ip(request),
+        ip_address=_get_client_ip(request, cfg),
         user_agent=request.headers.get("User-Agent"),
     )
     return SuccessResponse.of(data=tokens, message="Login successful")
@@ -84,8 +115,17 @@ def logout(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ) -> SuccessResponse[MessageResponse]:
-    jti: str = getattr(request.state, "jti", "")
-    AuthService(db).logout(jti=jti)
+    auth_provider: str = getattr(request.state, "auth_provider", "local")
+    if auth_provider == "supabase":
+        AuditService(db).log(
+            "LOGOUT",
+            actor_id=current_user.id,
+            actor_uuid=str(current_user.uuid),
+            detail="User logged out (Supabase Auth)",
+        )
+    else:
+        jti: str = getattr(request.state, "jti", "")
+        AuthService(db).logout(jti=jti)
     return SuccessResponse.of(data=MessageResponse(message="Logged out successfully"))
 
 
@@ -102,7 +142,13 @@ def logout(
 def refresh_tokens(
     body: RefreshRequest,
     db: Session = Depends(get_db),
+    cfg: Settings = Depends(get_settings),
 ) -> SuccessResponse[TokenResponse]:
+    if cfg.SUPABASE_AUTH_ENABLED and not cfg.SUPABASE_ALLOW_LOCAL_LOGIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Local token refresh is disabled when using Supabase Auth.",
+        )
     tokens = AuthService(db).refresh(raw_refresh_token=body.refresh_token)
     return SuccessResponse.of(data=tokens, message="Tokens refreshed")
 
@@ -149,7 +195,13 @@ def change_password(
     body: ChangePasswordRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    cfg: Settings = Depends(get_settings),
 ) -> SuccessResponse[MessageResponse]:
+    if cfg.SUPABASE_AUTH_ENABLED and not cfg.SUPABASE_ALLOW_LOCAL_LOGIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password changes are managed by Supabase Auth.",
+        )
     user_svc = UserService(db)
     user_svc.change_password(
         user=current_user,
@@ -179,9 +231,29 @@ def change_password(
 )
 def forgot_password(
     body: ForgotPasswordRequest,
+    request: Request,
     db: Session = Depends(get_db),
+    cfg: Settings = Depends(get_settings),
 ) -> SuccessResponse[MessageResponse]:
-    AuthService(db).initiate_password_reset(email=body.email)
+    if cfg.SUPABASE_AUTH_ENABLED and not cfg.SUPABASE_ALLOW_LOCAL_LOGIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password resets are managed by Supabase Auth.",
+        )
+    token = AuthService(db).initiate_password_reset(email=body.email)
+    if token:
+        from app.repositories.user import UserRepository
+        from app.services.email import send_password_reset_email
+
+        user = UserRepository(db).get_by_email(body.email)
+        origin = (request.headers.get("origin") or "").strip().rstrip("/")
+        base_url = origin or str(request.base_url).rstrip("/")
+        reset_url = f"{base_url}/login?reset_token={token}"
+        send_password_reset_email(
+            to_email=body.email,
+            full_name=user.full_name if user else "Owner",
+            reset_url=reset_url,
+        )
     # Always return success to prevent email enumeration
     return SuccessResponse.of(
         data=MessageResponse(message="If that email is registered, a reset link has been sent.")
@@ -200,7 +272,13 @@ def forgot_password(
 def reset_password(
     body: ResetPasswordRequest,
     db: Session = Depends(get_db),
+    cfg: Settings = Depends(get_settings),
 ) -> SuccessResponse[MessageResponse]:
+    if cfg.SUPABASE_AUTH_ENABLED and not cfg.SUPABASE_ALLOW_LOCAL_LOGIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password resets are managed by Supabase Auth.",
+        )
     AuthService(db).complete_password_reset(
         token=body.token,
         new_password=body.new_password,

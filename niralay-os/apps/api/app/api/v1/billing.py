@@ -5,10 +5,10 @@ Billing Router for NiralayOS.
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_active_user, get_db
+from app.api.dependencies import get_db, require_permission
 from app.models.user import User
 from app.schemas.base import PaginatedResponse, SuccessResponse
 from app.schemas.billing import (
@@ -37,7 +37,7 @@ def list_bills(
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("bill:view")),
 ) -> PaginatedResponse[BillSummary]:
     svc = BillingService(db)
     skip = (page - 1) * size
@@ -63,7 +63,7 @@ def list_bills(
 def create_bill(
     data: BillCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("bill:create")),
 ) -> SuccessResponse[BillOut]:
     svc = BillingService(db)
     bill = svc.create(data, current_user=str(current_user.uuid))
@@ -74,7 +74,7 @@ def create_bill(
 def get_bill(
     bill_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("bill:view")),
 ) -> SuccessResponse[BillOut]:
     svc = BillingService(db)
     return SuccessResponse.of(data=svc.get(bill_id))
@@ -85,7 +85,7 @@ def update_bill(
     bill_id: int,
     data: BillUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("bill:update")),
 ) -> SuccessResponse[BillOut]:
     svc = BillingService(db)
     return SuccessResponse.of(data=svc.update(bill_id, data), message="Bill updated")
@@ -96,7 +96,7 @@ def add_items(
     bill_id: int,
     items: list[BillItemCreate],
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("bill:update")),
 ) -> SuccessResponse[BillOut]:
     svc = BillingService(db)
     bill = svc.add_items(bill_id, items)
@@ -107,7 +107,7 @@ def add_items(
 def issue_bill(
     bill_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("bill:update")),
 ) -> SuccessResponse[BillOut]:
     svc = BillingService(db)
     return SuccessResponse.of(data=svc.issue_bill(bill_id), message="Bill issued")
@@ -122,7 +122,7 @@ def record_payment(
     bill_id: int,
     data: PaymentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("bill:update")),
 ) -> SuccessResponse[PaymentOut]:
     svc = BillingService(db)
     payment = svc.record_payment(bill_id, data, received_by=current_user.full_name)
@@ -134,7 +134,7 @@ def void_bill(
     bill_id: int,
     reason: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("bill:void")),
 ) -> SuccessResponse[BillOut]:
     svc = BillingService(db)
     return SuccessResponse.of(

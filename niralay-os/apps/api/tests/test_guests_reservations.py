@@ -31,7 +31,7 @@ def _create_guest(client: TestClient, suffix: str = "") -> dict:
         "/api/v1/guests",
         json={
             "full_name": f"Test Guest{suffix}",
-            "email": f"testguest{suffix}@niralayos.test",
+            "email": f"testguest{suffix}@niralayos-test.com",
             "phone": "9876543210",
         },
     )
@@ -44,7 +44,7 @@ def _get_room_type_id(client: TestClient) -> int | None:
     r = client.get("/api/v1/property/room-types?size=1")
     if r.status_code != 200:
         return None
-    items = r.json().get("items", [])
+    items = r.json().get("data", r.json().get("items", []))
     return items[0]["id"] if items else None
 
 
@@ -53,7 +53,7 @@ def _get_room_id(client: TestClient) -> int | None:
     r = client.get("/api/v1/property/rooms?size=1")
     if r.status_code != 200:
         return None
-    items = r.json().get("items", [])
+    items = r.json().get("data", r.json().get("items", []))
     return items[0]["id"] if items else None
 
 
@@ -110,8 +110,8 @@ class TestGuests:
         r = superuser_client.get("/api/v1/guests")
         assert r.status_code == 200
         body = r.json()
-        assert "items" in body
-        assert "total" in body
+        assert "data" in body
+        assert "pagination" in body
 
     def test_list_guests_search(self, superuser_client: TestClient) -> None:
         superuser_client.post(
@@ -121,7 +121,7 @@ class TestGuests:
         r = superuser_client.get("/api/v1/guests?search=Priya+Search")
         assert r.status_code == 200
         body = r.json()
-        assert body["total"] >= 1
+        assert body["pagination"]["total"] >= 1
 
     def test_get_guest(self, superuser_client: TestClient) -> None:
         guest = _create_guest(superuser_client, "_get_test")
@@ -155,8 +155,8 @@ class TestReservations:
         r = superuser_client.get("/api/v1/reservations")
         assert r.status_code == 200
         body = r.json()
-        assert "items" in body
-        assert "total" in body
+        assert "data" in body
+        assert "pagination" in body
 
     def test_list_reservations_filter_by_status(self, superuser_client: TestClient) -> None:
         r = superuser_client.get("/api/v1/reservations?status=pending")

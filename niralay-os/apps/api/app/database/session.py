@@ -54,9 +54,16 @@ def _build_engine():  # type: ignore[return]
 
     engine = create_engine(cfg.DATABASE_URL, **engine_kwargs)  # type: ignore[arg-type]
 
-    # Log first connection success
+    # Log first connection success and configure SQLite durability
     @event.listens_for(engine, "connect")
     def _on_connect(dbapi_conn, connection_record):
+        if is_sqlite:
+            cursor = dbapi_conn.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            if cfg.DATABASE_URL not in ("sqlite://", "sqlite:///:memory:"):
+                cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.close()
         logger.debug("New database connection established")
 
     return engine
