@@ -1,0 +1,57 @@
+name: Deploy web
+on:
+  push:
+    branches: [main]
+    paths:
+      - "niralay-os/apps/web/**"
+      - "niralay-os/package.json"
+      - "niralay-os/package-lock.json"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Manual runs from other branches must not replace the live site.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: niralay-os
+    env:
+      # Public values: they are all visible in the built web app.
+      NEXT_PUBLIC_API_URL: https://niralay-os-api.onrender.com/api/v1
+      NEXT_PUBLIC_SUPABASE_URL: https://ziemcrreaeyiatotjwqz.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check settings
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          missing=0
+          if [ -z "$TOKEN" ]; then echo "::error::Add the repository secret CLOUDFLARE_API_TOKEN"; missing=1; fi
+          case "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" in
+            "") echo "::error::Add the repository variable SUPABASE_PUBLISHABLE_KEY"; missing=1 ;;
+            sb_secret_*) echo "::error::SUPABASE_PUBLISHABLE_KEY holds a secret key. Use the publishable key and rotate that secret."; missing=1 ;;
+          esac
+          exit $missing
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: niralay-os/package-lock.json
+      - run: npm ci
+      - run: npm run build:cf --workspace web
+      - name: Deploy to Cloudflare Workers
+        working-directory: niralay-os/apps/web
+        run: npx --yes wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 4bf1ae72a5c913c53aeaf5bdd1caf5cf
