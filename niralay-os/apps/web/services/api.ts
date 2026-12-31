@@ -446,6 +446,21 @@ function getAuthHeaders(token?: string | null, isFormData = false): HeadersInit 
   };
 }
 
+/** The error message from an API response, including each invalid field. */
+function describeApiError(body: {
+  detail?: unknown;
+  message?: string;
+  details?: Array<{ field?: string | null; message: string }>;
+}): string | undefined {
+  const summary = typeof body?.detail === "string" ? body.detail : body?.message;
+  const fields = (body?.details ?? []).map((d) => {
+    const name = (d.field ?? "").replace(/^(body|query|path)( → )?/, "");
+    return name ? `${name}: ${d.message}` : d.message;
+  });
+  if (fields.length === 0) return summary;
+  return [summary, fields.join("; ")].filter(Boolean).join(" — ");
+}
+
 async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -547,7 +562,7 @@ async function apiFetch<T>(
     let detail = res.statusText;
     try {
       const body = await res.json();
-      detail = body?.detail ?? body?.message ?? detail;
+      detail = describeApiError(body) ?? detail;
     } catch {
       // ignore parse errors
     }
