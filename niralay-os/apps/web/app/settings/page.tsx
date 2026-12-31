@@ -324,7 +324,7 @@ export default function SettingsPage() {
     if (!restoreFile) return;
     if (
       !window.confirm(
-        "Restoring will replace current local data with the selected backup (a safety backup will be created automatically first). Continue?"
+        "Restoring will replace current data with the selected backup (a safety backup will be created automatically first). Continue?"
       )
     ) {
       return;
@@ -386,7 +386,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="ndl-page-title text-xl sm:text-2xl">Settings</h1>
         <p className="text-text-secondary text-xs sm:text-sm mt-1">
-          Configure property details, GST invoices, nightly owner brief, mobile Wi-Fi access, backups, and security
+          Configure property details, GST invoices, nightly owner brief, backups, and security
         </p>
       </div>
 
@@ -616,61 +616,63 @@ export default function SettingsPage() {
                 </form>
 
                 {/* Live Mobile Wi-Fi URLs */}
-                <div className="pt-4 border-t border-border space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Wifi size={15} className="text-primary" />
-                      <h3 className="text-sm font-semibold text-text-primary">
-                        Mobile Wi-Fi URLs (Resort LAN)
-                      </h3>
+                {networkInfo && !networkInfo.cloud && (
+                  <div className="pt-4 border-t border-border space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Wifi size={15} className="text-primary" />
+                        <h3 className="text-sm font-semibold text-text-primary">
+                          Mobile Wi-Fi URLs (Resort LAN)
+                        </h3>
+                      </div>
+                      <span
+                        className={`ndl-badge text-[10px] ${
+                          networkInfo?.lan_enabled
+                            ? "ndl-badge-success"
+                            : "ndl-badge-secondary"
+                        }`}
+                      >
+                        {networkInfo?.lan_enabled
+                          ? "LAN Active"
+                          : "Localhost Only"}
+                      </span>
                     </div>
-                    <span
-                      className={`ndl-badge text-[10px] ${
-                        networkInfo?.lan_enabled
-                          ? "ndl-badge-success"
-                          : "ndl-badge-secondary"
-                      }`}
-                    >
-                      {networkInfo?.lan_enabled
-                        ? "LAN Active"
-                        : "Localhost Only"}
-                    </span>
-                  </div>
 
-                  {networkInfo && networkInfo.local_urls.length > 0 ? (
-                    <div className="space-y-2">
-                      {networkInfo.local_urls.map((url) => (
-                        <div
-                          key={url}
-                          className="flex items-center justify-between gap-2 p-3 rounded-xl bg-background border border-border"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <Smartphone size={15} className="text-primary shrink-0" />
-                            <span className="font-mono text-xs sm:text-sm text-text-primary truncate">
-                              {url}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyUrl(url)}
-                            className="ndl-btn-secondary text-xs py-1.5 px-3 shrink-0"
+                    {networkInfo && networkInfo.local_urls.length > 0 ? (
+                      <div className="space-y-2">
+                        {networkInfo.local_urls.map((url) => (
+                          <div
+                            key={url}
+                            className="flex items-center justify-between gap-2 p-3 rounded-xl bg-background border border-border"
                           >
-                            <Copy size={12} /> Copy
-                          </button>
-                        </div>
-                      ))}
-                      <p className="text-[11px] text-text-secondary">
-                        {networkInfo.lan_enabled
-                          ? "Open this URL on phones or tablets connected to the resort Wi-Fi, then choose Add to Home Screen."
-                          : "To allow phones on Wi-Fi to connect, launch with start-niralay-lan.bat (sets NIRALAY_LAN=1)."}
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <Smartphone size={15} className="text-primary shrink-0" />
+                              <span className="font-mono text-xs sm:text-sm text-text-primary truncate">
+                                {url}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyUrl(url)}
+                              className="ndl-btn-secondary text-xs py-1.5 px-3 shrink-0"
+                            >
+                              <Copy size={12} /> Copy
+                            </button>
+                          </div>
+                        ))}
+                        <p className="text-[11px] text-text-secondary">
+                          {networkInfo.lan_enabled
+                            ? "Open this URL on phones or tablets connected to the resort Wi-Fi, then choose Add to Home Screen."
+                            : "To allow phones on Wi-Fi to connect, launch with start-niralay-lan.bat (sets NIRALAY_LAN=1)."}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-text-secondary">
+                        Run <code className="font-mono bg-background px-1.5 py-0.5 rounded">start-niralay-lan.bat</code> on the resort PC to enable mobile Wi-Fi URLs on port 8000.
                       </p>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-text-secondary">
-                      Run <code className="font-mono bg-background px-1.5 py-0.5 rounded">start-niralay-lan.bat</code> on the resort PC to enable mobile Wi-Fi URLs on port 8000.
-                    </p>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -895,9 +897,9 @@ export default function SettingsPage() {
               <div className="ndl-card p-6 space-y-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h2 className="ndl-section-title">Local Database Backup & Restore</h2>
+                    <h2 className="ndl-section-title">{backupInfo?.cloud ? "Database Backup" : "Database Backup & Restore"}</h2>
                     <p className="text-xs text-text-secondary mt-1">
-                      Save a copy of all bills, reservations, rooms, and inventory to your PC or USB drive.
+                      Save a copy of all bills, reservations, rooms, and inventory to your computer or USB drive.
                     </p>
                   </div>
                   <button onClick={loadAll} className="ndl-btn-secondary text-xs px-3 py-2">
@@ -915,19 +917,23 @@ export default function SettingsPage() {
                       <p className="text-text-secondary">Database Size</p>
                       <p className="font-semibold text-text-primary mt-0.5">{formatBytes(backupInfo.database_size_bytes)}</p>
                     </div>
-                    <div>
-                      <p className="text-text-secondary">Backup Folder</p>
-                      <p className="font-mono text-[11px] text-text-primary truncate mt-0.5" title={backupInfo.backup_directory}>
-                        {backupInfo.backup_directory}
-                      </p>
-                    </div>
+                    {backupInfo.backup_directory && (
+                      <div>
+                        <p className="text-text-secondary">Backup Folder</p>
+                        <p className="font-mono text-[11px] text-text-primary truncate mt-0.5" title={backupInfo.backup_directory}>
+                          {backupInfo.backup_directory}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 <div className="flex flex-wrap gap-3">
-                  <button onClick={handleCreateBackup} disabled={saving} className="ndl-btn-primary text-sm">
-                    <HardDrive size={15} /> Create Local Backup
-                  </button>
+                  {backupInfo && !backupInfo.cloud && (
+                    <button onClick={handleCreateBackup} disabled={saving} className="ndl-btn-primary text-sm">
+                      <HardDrive size={15} /> Create Backup
+                    </button>
+                  )}
                   <button onClick={handleDownloadBackup} disabled={saving} className="ndl-btn-secondary text-sm">
                     <Download size={15} /> Download Backup Copy
                   </button>
@@ -958,23 +964,25 @@ export default function SettingsPage() {
               </div>
 
               {/* Recent Backups */}
-              <div className="ndl-card p-5 space-y-3">
-                <h3 className="font-semibold text-sm text-text-primary">Recent Local Snapshots</h3>
-                {!backupInfo?.backups?.length ? (
-                  <p className="text-xs text-text-secondary">No local snapshots created yet.</p>
-                ) : (
-                  <div className="divide-y divide-border">
-                    {backupInfo.backups.map((b) => (
-                      <div key={b.filename} className="py-2.5 flex items-center justify-between text-xs">
-                        <span className="font-mono font-medium text-text-primary">{b.filename}</span>
-                        <span className="text-text-secondary">
-                          {formatBytes(b.size_bytes)} · {new Date(b.created_at).toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {backupInfo && !backupInfo.cloud && (
+                <div className="ndl-card p-5 space-y-3">
+                  <h3 className="font-semibold text-sm text-text-primary">Recent Snapshots</h3>
+                  {!backupInfo?.backups?.length ? (
+                    <p className="text-xs text-text-secondary">No snapshots created yet.</p>
+                  ) : (
+                    <div className="divide-y divide-border">
+                      {backupInfo.backups.map((b) => (
+                        <div key={b.filename} className="py-2.5 flex items-center justify-between text-xs">
+                          <span className="font-mono font-medium text-text-primary">{b.filename}</span>
+                          <span className="text-text-secondary">
+                            {formatBytes(b.size_bytes)} · {new Date(b.created_at).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

@@ -121,6 +121,7 @@ def _bootstrap_env() -> tuple[int, str, str]:
     if not secret_file.exists():
         secret_file.write_text(secrets.token_hex(32), encoding="utf-8")
 
+    os.environ["NIRALAY_LOCAL"] = "1"
     os.environ.setdefault("ENVIRONMENT", "development")
     os.environ.setdefault("DEBUG", "false")
 

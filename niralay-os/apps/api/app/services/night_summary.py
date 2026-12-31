@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.business_day import business_today
 from app.core.constants import ReservationStatus
+from app.core.deployment import is_cloud
 from app.core.settings import get_settings
 from app.models.billing import Bill, Payment
 from app.models.expense import Expense
@@ -235,6 +236,8 @@ class NightSummaryService:
         """Detect local IPv4 LAN URLs so mobile devices on resort Wi-Fi can connect."""
         cfg = get_settings()
         port = int(os.environ.get("NIRALAY_PORT") or cfg.SERVER_PORT)
+        if is_cloud():  # never expose the hosting provider's internal address
+            return NetworkInfoOut(local_urls=[], lan_enabled=False, port=port, cloud=True)
         ips = detect_lan_ipv4_addresses()
         local_urls = [f"http://{ip}:{port}" for ip in ips] or [f"http://127.0.0.1:{port}"]
         lan_enabled = bool(

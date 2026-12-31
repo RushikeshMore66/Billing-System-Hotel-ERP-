@@ -250,7 +250,7 @@ export default function NightReportPage() {
               <span className="text-[11px] text-text-secondary">
                 {report.ai_mode === "gemini" || report.ai_mode === "openai"
                   ? `AI Enhanced (${report.ai_mode})`
-                  : "Live Local Audit"}
+                  : "Live Audit"}
               </span>
             )}
           </div>

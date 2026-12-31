@@ -963,7 +963,8 @@ export interface BackupInfo {
   database_file?: string | null;
   database_path?: string | null;
   database_size_bytes?: number | null;
-  backup_directory: string;
+  backup_directory: string | null;
+  cloud: boolean;
   restore_supported: boolean;
   backups: Array<{ filename: string; size_bytes: number; created_at: string }>;
 }
@@ -1583,6 +1584,7 @@ export interface NetworkInfo {
   local_urls: string[];
   lan_enabled: boolean;
   port: number;
+  cloud: boolean;
 }
 
 export interface NightEmailResult {

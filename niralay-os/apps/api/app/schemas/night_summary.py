@@ -122,4 +122,5 @@ class WhatsappTextOut(BaseModel):
 class NetworkInfoOut(BaseModel):
     local_urls: list[str]
     lan_enabled: bool
+    cloud: bool = False
     port: int

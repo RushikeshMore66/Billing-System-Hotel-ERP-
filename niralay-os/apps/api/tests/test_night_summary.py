@@ -391,7 +391,8 @@ class TestBusinessSettingsNightAuditValidation:
 
 
 class TestNetworkCorsAndScheduler:
-    def test_network_info_endpoint(self, superuser_client: TestClient) -> None:
+    def test_network_info_endpoint(self, superuser_client: TestClient, monkeypatch) -> None:
+        monkeypatch.setenv("NIRALAY_LOCAL", "1")  # LAN URLs exist only on a resort PC
         r = superuser_client.get("/api/v1/night-summary/network-info")
         assert r.status_code == 200
         data = r.json()["data"]

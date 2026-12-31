@@ -87,3 +87,25 @@ def test_backup_requires_auth(client: TestClient):
     finally:
         if orig is not None:
             client.headers["Authorization"] = orig
+
+
+def test_cloud_mode_never_stores_backups_on_the_server(
+    superuser_client: TestClient, tmp_path: Path, monkeypatch
+):
+    cfg = get_settings()
+    monkeypatch.delenv("NIRALAY_LOCAL", raising=False)
+    monkeypatch.setattr(cfg, "DATABASE_URL", "postgresql+psycopg2://u@db.example.com/app")
+    monkeypatch.setattr(cfg, "UPLOAD_PATH", str(tmp_path / "uploads"))
+
+    info = superuser_client.get("/api/v1/backup/info").json()["data"]
+    assert info["cloud"] is True
+    assert info["backup_directory"] is None
+    assert info["backups"] == []
+
+    assert superuser_client.post("/api/v1/backup/create").status_code == 400
+    assert not (tmp_path / "backups").exists()
+
+    network = superuser_client.get("/api/v1/night-summary/network-info").json()["data"]
+    assert network["cloud"] is True
+    assert network["local_urls"] == []
+    assert network["lan_enabled"] is False
