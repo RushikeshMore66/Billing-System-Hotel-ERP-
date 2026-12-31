@@ -402,6 +402,14 @@ export interface BusinessSettings {
   owner_report_email?: string | null;
   night_audit_time?: string;
   night_audit_enabled?: boolean;
+  gst_room_exempt_limit?: number;
+  gst_room_standard_limit?: number;
+  gst_room_exempt_rate?: number;
+  gst_room_standard_rate?: number;
+  gst_room_premium_rate?: number;
+  gst_restaurant_rate?: number;
+  gst_restaurant_specified_rate?: number;
+  specified_premises?: boolean;
   updated_at: string;
 }
 
@@ -1297,7 +1305,27 @@ export interface Bill {
   created_at: string;
 }
 
+export interface GstRates {
+  specified_premises: boolean;
+  restaurant_rate: number;
+  room_slabs: Array<{ up_to: number | null; rate: number }>;
+  rates: number[];
+}
+
+export interface BillPreview {
+  items: Array<{ tax_rate: number; amount: number; tax_amount: number; total: number }>;
+  subtotal: number;
+  tax_amount: number;
+  total_amount: number;
+}
+
 export const billingApi = {
+  gstRates: () => apiFetch<SuccessResponse<GstRates>>("/billing/gst-rates"),
+  preview: (items: Partial<BillItem>[]) =>
+    apiFetch<SuccessResponse<BillPreview>>("/billing/preview", {
+      method: "POST",
+      body: JSON.stringify(items),
+    }),
   listBills: (params?: {
     search?: string;
     status?: string;

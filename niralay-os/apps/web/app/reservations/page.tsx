@@ -148,7 +148,6 @@ export default function ReservationsPage() {
       );
       const nightly = rt ? Number(rt.base_price) : 0;
       const baseAmount = nightly * nights;
-      const taxAmount = Math.round(baseAmount * 0.12 * 100) / 100;
 
       await reservationApi.create({
         guest_id: gId,
@@ -161,8 +160,6 @@ export default function ReservationsPage() {
         children: Number(resForm.children) || 0,
         source: resForm.source,
         base_amount: baseAmount,
-        tax_amount: taxAmount,
-        total_amount: baseAmount + taxAmount,
         advance_paid: Number(resForm.advance_paid) || 0,
       });
 

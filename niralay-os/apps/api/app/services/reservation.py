@@ -10,6 +10,7 @@ from app.models.property import Room
 from app.repositories.reservation import ReservationRepository
 from app.schemas.reservation import ReservationCreate, ReservationUpdate
 from app.core.constants import ReservationStatus
+from app.services.gst import GstRates, money
 from datetime import datetime, timezone
 
 
@@ -96,6 +97,12 @@ class ReservationService:
         conflict = self.db.scalars(stmt).first()
         return conflict is None
 
+    def _apply_tax(self, reservation: Reservation) -> None:
+        base = money(reservation.base_amount or 0)
+        tax = GstRates.load(self.db).stay_tax(base, reservation.nights)
+        reservation.tax_amount = tax
+        reservation.total_amount = base + tax
+
     def create_reservation(self, data: ReservationCreate, current_user_name: str = "System") -> Reservation:
         # Date validation
         if data.check_out_date <= data.check_in_date:
@@ -118,6 +125,8 @@ class ReservationService:
         reservation = Reservation(**data.model_dump())
         reservation.reservation_number = _generate_reservation_number(self.db)
         reservation.nights = (reservation.check_out_date - reservation.check_in_date).days
+
+        self._apply_tax(reservation)
 
         reservation = self.repo.create(reservation)
 
@@ -170,12 +179,24 @@ class ReservationService:
                     ),
                 )
 
+        # Tax is decided by the server. Saved amounts are only recalculated when
+        # the price or the number of nights actually changes.
+        update_data.pop("tax_amount", None)
+        update_data.pop("total_amount", None)
+        reprice = (
+            "base_amount" in update_data
+            and money(update_data["base_amount"]) != money(reservation.base_amount)
+        ) or (new_check_out - new_check_in) != (reservation.check_out_date - reservation.check_in_date)
+
         for key, value in update_data.items():
             setattr(reservation, key, value)
 
         # Recompute nights if dates changed
         if "check_in_date" in update_data or "check_out_date" in update_data:
             reservation.nights = (reservation.check_out_date - reservation.check_in_date).days
+
+        if reprice:
+            self._apply_tax(reservation)
 
         reservation = self.repo.save(reservation)
 

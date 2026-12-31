@@ -38,6 +38,16 @@ import { useAuth } from "@/providers/AuthProvider";
 
 type Tab = "property" | "billing" | "backup" | "security";
 
+const GST_FIELDS = [
+  ["gst_room_exempt_limit", "Room: lower slab up to (₹/night)"],
+  ["gst_room_standard_limit", "Room: middle slab up to (₹/night)"],
+  ["gst_room_exempt_rate", "Room: lower slab GST %"],
+  ["gst_room_standard_rate", "Room: middle slab GST %"],
+  ["gst_room_premium_rate", "Room: top slab GST %"],
+  ["gst_restaurant_rate", "Restaurant GST %"],
+  ["gst_restaurant_specified_rate", "Restaurant GST % (specified premises)"],
+] as const;
+
 function formatBytes(bytes?: number | null): string {
   if (!bytes) return "—";
   if (bytes < 1024) return `${bytes} B`;
@@ -166,6 +176,24 @@ export default function SettingsPage() {
       showNotice("Billing settings updated.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save billing settings");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveGst = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await settingsApi.update({
+        ...Object.fromEntries(GST_FIELDS.map(([field]) => [field, biz[field]])),
+        specified_premises: Boolean(biz.specified_premises),
+      });
+      setBiz(res.data);
+      showNotice("GST rates saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save GST rates");
     } finally {
       setSaving(false);
     }
@@ -650,6 +678,47 @@ export default function SettingsPage() {
           {/* Billing & Taxes */}
           {tab === "billing" && (
             <div className="space-y-6 max-w-4xl">
+              <form onSubmit={handleSaveGst} className="ndl-card p-6 space-y-4">
+                <h2 className="ndl-section-title">GST Rates</h2>
+                <p className="text-xs text-text-secondary">
+                  Applied to new reservations and new bill lines. Saved bills do not change.
+                </p>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  {GST_FIELDS.map(([field, label]) => (
+                    <div key={field}>
+                      <label className="ndl-label block mb-1">{label}</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        required
+                        className="ndl-input"
+                        value={biz[field] ?? ""}
+                        onChange={(e) =>
+                          setBiz({
+                            ...biz,
+                            [field]: e.target.value === "" ? undefined : Number(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+                <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(biz.specified_premises)}
+                    onChange={(e) => setBiz({ ...biz, specified_premises: e.target.checked })}
+                  />
+                  Specified premises (restaurant GST uses the specified-premises rate)
+                </label>
+                <div className="flex justify-end">
+                  <button type="submit" disabled={saving} className="ndl-btn-primary text-xs">
+                    <Save size={14} /> Save GST Rates
+                  </button>
+                </div>
+              </form>
+
               <form onSubmit={handleSaveBilling} className="ndl-card p-6 space-y-4">
                 <h2 className="ndl-section-title">Numbering & Billing Preferences</h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

@@ -7,9 +7,10 @@ Use BusinessSettingsRepository.get_or_create_singleton() to access it.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import Boolean, Integer, String, Text
+from sqlalchemy import Boolean, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import AuditMixin, Base
@@ -127,6 +128,33 @@ class BusinessSettings(AuditMixin, Base):
         comment="Minimum advance payment as % of total (0 = none required)",
     )
     additional_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # ── GST rates ─────────────────────────────────────────────────────────
+    gst_room_exempt_limit: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, default=Decimal("1000"), server_default="1000"
+    )
+    gst_room_standard_limit: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, default=Decimal("7500"), server_default="7500"
+    )
+    gst_room_exempt_rate: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    gst_room_standard_rate: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("5"), server_default="5"
+    )
+    gst_room_premium_rate: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("18"), server_default="18"
+    )
+    gst_restaurant_rate: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("5"), server_default="5"
+    )
+    gst_restaurant_specified_rate: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("18"), server_default="18"
+    )
+    specified_premises: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false",
+        comment="True = restaurant GST at the specified-premises rate",
+    )
 
     # ── Night audit & owner reporting ─────────────────────────────────────
     owner_report_email: Mapped[Optional[str]] = mapped_column(

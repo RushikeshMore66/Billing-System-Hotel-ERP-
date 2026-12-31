@@ -15,14 +15,44 @@ from app.schemas.billing import (
     BillCreate,
     BillItemCreate,
     BillOut,
+    BillPreview,
+    GstRatesOut,
     BillSummary,
     BillUpdate,
     PaymentCreate,
     PaymentOut,
 )
 from app.services.billing import BillingService
+from app.services.gst import GstRates
 
 router = APIRouter(prefix="/billing", tags=["Billing"])
+
+
+@router.get("/gst-rates", response_model=SuccessResponse[GstRatesOut])
+def get_gst_rates(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("bill:view")),
+) -> SuccessResponse[GstRatesOut]:
+    r = GstRates.load(db)
+    return SuccessResponse.of(data={
+        "specified_premises": r.specified_premises,
+        "restaurant_rate": r.restaurant_rate,
+        "room_slabs": [
+            {"up_to": r.room_exempt_limit, "rate": r.room_exempt_rate},
+            {"up_to": r.room_standard_limit, "rate": r.room_standard_rate},
+            {"up_to": None, "rate": r.room_premium_rate},
+        ],
+        "rates": r.all_rates(),
+    })
+
+
+@router.post("/preview", response_model=SuccessResponse[BillPreview])
+def preview_bill(
+    items: list[BillItemCreate],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("bill:create")),
+) -> SuccessResponse[BillPreview]:
+    return SuccessResponse.of(data=BillingService(db).preview(items))
 
 
 @router.get("/bills", response_model=PaginatedResponse[BillSummary])

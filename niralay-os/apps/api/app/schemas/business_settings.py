@@ -49,6 +49,14 @@ class BusinessSettingsUpdate(BaseModel):
         pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
     )
     night_audit_enabled: Optional[bool] = None
+    gst_room_exempt_limit: Optional[float] = Field(None, ge=0)
+    gst_room_standard_limit: Optional[float] = Field(None, ge=0)
+    gst_room_exempt_rate: Optional[float] = Field(None, ge=0, le=100)
+    gst_room_standard_rate: Optional[float] = Field(None, ge=0, le=100)
+    gst_room_premium_rate: Optional[float] = Field(None, ge=0, le=100)
+    gst_restaurant_rate: Optional[float] = Field(None, ge=0, le=100)
+    gst_restaurant_specified_rate: Optional[float] = Field(None, ge=0, le=100)
+    specified_premises: Optional[bool] = None
 
     model_config = {
         "json_schema_extra": {
@@ -88,6 +96,14 @@ class BusinessSettingsOut(BaseModel):
     owner_report_email: Optional[str] = None
     night_audit_time: str = "22:00"
     night_audit_enabled: bool = False
+    gst_room_exempt_limit: float
+    gst_room_standard_limit: float
+    gst_room_exempt_rate: float
+    gst_room_standard_rate: float
+    gst_room_premium_rate: float
+    gst_restaurant_rate: float
+    gst_restaurant_specified_rate: float
+    specified_premises: bool
     is_active: bool
     updated_at: datetime
 

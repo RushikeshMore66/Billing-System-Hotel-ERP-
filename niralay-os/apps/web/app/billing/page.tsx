@@ -30,6 +30,8 @@ import {
   type Bill,
   type PropertyProfile,
   type PaymentMethod,
+  type GstRates,
+  type BillPreview,
   type Tax,
   type Guest,
   type Reservation,
@@ -110,7 +112,12 @@ function BillDetailModal({
   const [newItemDesc, setNewItemDesc] = useState("");
   const [newItemPrice, setNewItemPrice] = useState("");
   const [newItemQty, setNewItemQty] = useState("1");
-  const [newItemTax, setNewItemTax] = useState("5");
+  const [newItemTax, setNewItemTax] = useState("");
+  const [gst, setGst] = useState<GstRates | null>(null);
+
+  useEffect(() => {
+    billingApi.gstRates().then((res) => setGst(res.data)).catch(() => {});
+  }, []);
 
   // Void form
   const [showVoid, setShowVoid] = useState(false);
@@ -194,7 +201,7 @@ function BillDetailModal({
           description: newItemDesc.trim(),
           quantity: Number(newItemQty) || 1,
           unit_price: Number(newItemPrice) || 0,
-          tax_rate: Number(newItemTax) || 0,
+          tax_rate: Number(newItemTax || gst?.restaurant_rate || 0),
           display_order: bill.items.length,
         },
       ]);
@@ -567,15 +574,12 @@ function BillDetailModal({
                             value={newItemPrice}
                             onChange={(e) => setNewItemPrice(e.target.value)}
                           />
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.5"
-                            placeholder="Tax %"
-                            className="ndl-input text-xs py-2"
+                          <GstRateSelect
+                            className="ndl-input text-xs py-1.5"
                             value={newItemTax}
-                            onChange={(e) => setNewItemTax(e.target.value)}
+                            onChange={setNewItemTax}
+                            gst={gst}
+                            taxes={[]}
                           />
                         </div>
                         <button
@@ -1110,7 +1114,9 @@ function NewBillView({
   const [reservationId, setReservationId] = useState<string>(
     initialReservationId ? String(initialReservationId) : ""
   );
-  const [defaultTaxRate, setDefaultTaxRate] = useState<number>(5);
+  const [gst, setGst] = useState<GstRates | null>(null);
+  // Server-computed totals for the cart; `key` says which cart they belong to.
+  const [preview, setPreview] = useState<{ key: string; data: BillPreview } | null>(null);
 
   // Custom / Room Charge quick add
   const [showCustomForm, setShowCustomForm] = useState(false);
@@ -1119,7 +1125,8 @@ function NewBillView({
   const [customPrice, setCustomPrice] = useState("");
   const [customQty, setCustomQty] = useState("1");
   const [customDiscount, setCustomDiscount] = useState("0");
-  const [customTax, setCustomTax] = useState("12");
+  // "" = the configured restaurant rate. Room and menu lines are priced by the server.
+  const [customTax, setCustomTax] = useState("");
 
   // Keep dishes and rates live: a rate changed on another device appears here within seconds.
   usePolling(async () => {
@@ -1156,6 +1163,7 @@ function NewBillView({
             reservationApi.list({ size: 50 }).catch(() => ({ items: [] })),
             propertyApi.listTaxes({ size: 50 }).catch(() => ({ items: [] })),
           ]);
+        setGst((await billingApi.gstRates()).data);
 
         setMenuItems(
           itemsRes.items.filter((i: any) => i.is_available !== false).map((i: any) => ({
@@ -1173,9 +1181,6 @@ function NewBillView({
         setReservations(resRes.items ?? []);
         const taxItems = (taxesRes.items ?? []).filter((t: Tax) => t.is_active);
         setTaxes(taxItems);
-        if (taxItems.length > 0) {
-          setDefaultTaxRate(Number(taxItems[0].rate));
-        }
 
         // If coming from a reservation, pre-populate room charge line item
         if (initialReservationId) {
@@ -1183,19 +1188,25 @@ function NewBillView({
             (r: Reservation) => r.id === initialReservationId
           );
           if (matched) {
-            setCart([
-              {
-                key: `res-${matched.id}`,
-                item_type: "room_charge",
-                description: `Room Stay (${matched.reservation_number} · ${matched.nights} nights)`,
-                unit_price: Number(matched.base_amount || matched.total_amount || 0),
-                qty: 1,
-                discount_pct: 0,
-                tax_rate: Number(matched.base_amount) > 0 && Number(matched.tax_amount) > 0
-                  ? Math.round((Number(matched.tax_amount) / Number(matched.base_amount)) * 100)
-                  : 12,
-              },
-            ]);
+            // One unit per night, so the server applies the nightly GST slab.
+            const base = Number(matched.base_amount || matched.total_amount || 0);
+            const nights = Math.max(1, matched.nights);
+            const nightly = Math.floor((base * 100) / nights) / 100;
+            const lastNight = Math.round((base - nightly * (nights - 1)) * 100) / 100;
+            const line = (suffix: string, unitPrice: number, qty: number): CartItem => ({
+              key: `res-${matched.id}${suffix}`,
+              item_type: "room_charge",
+              description: `Room Stay (${matched.reservation_number} · ${nights} nights)`,
+              unit_price: unitPrice,
+              qty,
+              discount_pct: 0,
+              tax_rate: 0,
+            });
+            setCart(
+              lastNight === nightly
+                ? [line("", nightly, nights)]
+                : [line("", nightly, nights - 1), line("-last", lastNight, 1)].filter((c) => c.qty > 0)
+            );
           }
         }
       } catch (err) {
@@ -1232,7 +1243,7 @@ function NewBillView({
           unit_price: item.price,
           qty: 1,
           discount_pct: 0,
-          tax_rate: defaultTaxRate,
+          tax_rate: 0,
         },
       ];
     });
@@ -1254,7 +1265,7 @@ function NewBillView({
         unit_price: price,
         qty,
         discount_pct: Number(customDiscount) || 0,
-        tax_rate: Number(customTax) || 0,
+        tax_rate: Number(customTax || gst?.restaurant_rate || 0),
       },
     ]);
     setCustomDesc("");
@@ -1280,15 +1291,38 @@ function NewBillView({
     );
   };
 
-  const subtotal = cart.reduce((s, c) => {
-    const line = c.unit_price * c.qty * (1 - c.discount_pct / 100);
-    return s + line;
-  }, 0);
-  const taxTotal = cart.reduce((s, c) => {
-    const line = c.unit_price * c.qty * (1 - c.discount_pct / 100);
-    return s + (line * c.tax_rate) / 100;
-  }, 0);
-  const grandTotal = subtotal + taxTotal;
+  const lineItems = cart.map((c, i) => ({
+    item_type: c.item_type,
+    description: c.description,
+    menu_item_id: c.menu_item_id,
+    quantity: c.qty,
+    unit_price: c.unit_price,
+    discount_pct: c.discount_pct,
+    tax_rate: c.tax_rate,
+    display_order: i,
+  }));
+  const cartKey = JSON.stringify(lineItems);
+
+  useEffect(() => {
+    if (cartKey === "[]") return;
+    let stale = false;
+    billingApi
+      .preview(JSON.parse(cartKey))
+      .then((res) => {
+        if (!stale) setPreview({ key: cartKey, data: res.data });
+      })
+      .catch((err) => {
+        if (!stale) setError(err instanceof Error ? err.message : "Failed to calculate GST");
+      });
+    return () => {
+      stale = true;
+    };
+  }, [cartKey]);
+
+  // Only show figures that belong to the cart on screen.
+  const totals = cart.length > 0 && preview?.key === cartKey ? preview.data : null;
+  const money = (v: number | undefined) =>
+    cart.length === 0 ? fmt(0) : v === undefined ? "…" : fmt(v);
 
   const handleCreateBill = async () => {
     if (cart.length === 0) return;
@@ -1300,16 +1334,7 @@ function NewBillView({
         table_number: tableNumber.trim() || undefined,
         guest_id: guestId ? Number(guestId) : undefined,
         reservation_id: reservationId ? Number(reservationId) : undefined,
-        items: cart.map((c, i) => ({
-          item_type: c.item_type,
-          description: c.description,
-          menu_item_id: c.menu_item_id,
-          quantity: c.qty,
-          unit_price: c.unit_price,
-          discount_pct: c.discount_pct,
-          tax_rate: c.tax_rate,
-          display_order: i,
-        })),
+        items: lineItems,
       });
       setCart([]);
       onCreated(res.data.id);
@@ -1355,7 +1380,7 @@ function NewBillView({
                   : "bg-primary/10 text-primary"
               }`}
             >
-              {fmt(grandTotal)}
+              {money(totals?.total_amount)}
             </span>
           )}
         </button>
@@ -1433,7 +1458,7 @@ function NewBillView({
                 type="number"
                 min="1"
                 step="1"
-                placeholder="Qty"
+                placeholder={customType === "room_charge" ? "Nights" : "Qty"}
                 className="ndl-input text-xs py-2"
                 value={customQty}
                 onChange={(e) => setCustomQty(e.target.value)}
@@ -1443,21 +1468,22 @@ function NewBillView({
                 min="0"
                 step="0.01"
                 required
-                placeholder="Unit Price ₹"
+                placeholder={customType === "room_charge" ? "Price per night ₹" : "Unit Price ₹"}
                 className="ndl-input text-xs py-2"
                 value={customPrice}
                 onChange={(e) => setCustomPrice(e.target.value)}
               />
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="0.5"
-                placeholder="GST %"
-                className="ndl-input text-xs py-2"
-                value={customTax}
-                onChange={(e) => setCustomTax(e.target.value)}
-              />
+              {customType === "room_charge" ? (
+                <div className="ndl-input text-xs py-2 text-text-secondary">GST by nightly tariff</div>
+              ) : (
+                <GstRateSelect
+                  className="ndl-input text-xs py-2"
+                  value={customTax}
+                  onChange={setCustomTax}
+                  gst={gst}
+                  taxes={taxes}
+                />
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <button type="submit" className="ndl-btn-primary text-xs py-2">
@@ -1566,7 +1592,7 @@ function NewBillView({
               <span>
                 {totalCartQty} {totalCartQty === 1 ? "item" : "items"} in bill
               </span>
-              <span>Review &amp; Checkout · {fmt(grandTotal)} →</span>
+              <span>Review &amp; Checkout · {money(totals?.total_amount)} →</span>
             </button>
           </div>
         )}
@@ -1606,25 +1632,12 @@ function NewBillView({
                 <option value="mixed">Mixed Bill</option>
                 <option value="other">Other</option>
               </select>
-              <select
-                className="ndl-input text-xs py-2"
-                value={defaultTaxRate}
-                onChange={(e) => setDefaultTaxRate(Number(e.target.value))}
-                title="Default GST Rate for added menu items"
+              <div
+                className="ndl-input text-xs py-2 text-text-secondary"
+                title="Set under Settings → Billing &amp; Taxes"
               >
-                <option value={0}>GST 0%</option>
-                <option value={5}>GST 5%</option>
-                <option value={12}>GST 12%</option>
-                <option value={18}>GST 18%</option>
-                <option value={28}>GST 28%</option>
-                {taxes
-                  .filter((t) => ![0, 5, 12, 18, 28].includes(Number(t.rate)))
-                  .map((t) => (
-                    <option key={t.id} value={Number(t.rate)}>
-                      {t.name} ({Number(t.rate)}%)
-                    </option>
-                  ))}
-              </select>
+                {gst ? `Menu items: GST ${gst.restaurant_rate}%` : "GST …"}
+              </div>
             </div>
 
             {billType !== "room" && (
@@ -1698,7 +1711,7 @@ function NewBillView({
                 </p>
               </div>
             ) : (
-              cart.map((item) => (
+              cart.map((item, index) => (
                 <div
                   key={item.key}
                   className="flex items-center gap-1.5 sm:gap-2 p-2 rounded-lg hover:bg-background"
@@ -1708,7 +1721,8 @@ function NewBillView({
                       {item.description}
                     </p>
                     <p className="text-[11px] text-text-secondary">
-                      ₹{item.unit_price} × {item.qty} · GST {item.tax_rate}%
+                      ₹{item.unit_price} × {item.qty} · GST{" "}
+                      {totals ? `${Number(totals.items[index].tax_rate)}%` : "…"}
                     </p>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -1751,15 +1765,15 @@ function NewBillView({
           <div className="px-4 py-4 border-t border-border space-y-1.5">
             <div className="flex justify-between text-xs text-text-secondary">
               <span>Subtotal</span>
-              <span>{fmt(subtotal)}</span>
+              <span>{money(totals?.subtotal)}</span>
             </div>
             <div className="flex justify-between text-xs text-text-secondary">
-              <span>Estimated GST</span>
-              <span>{fmt(taxTotal)}</span>
+              <span>GST</span>
+              <span>{money(totals?.tax_amount)}</span>
             </div>
             <div className="flex justify-between font-bold text-sm pt-1 border-t border-border mt-1">
               <span>Total</span>
-              <span className="text-primary">{fmt(grandTotal)}</span>
+              <span className="text-primary">{money(totals?.total_amount)}</span>
             </div>
           </div>
 
@@ -1773,7 +1787,7 @@ function NewBillView({
           <div className="px-4 pb-4 space-y-2">
             <button
               onClick={handleCreateBill}
-              disabled={cart.length === 0 || submitting}
+              disabled={!totals || submitting}
               className="ndl-btn-primary w-full gap-2"
             >
               {submitting ? (
@@ -1793,6 +1807,40 @@ function NewBillView({
         </div>
       </div>
     </div>
+  );
+}
+
+// ─── GST rate selector (options come from the server) ──────────
+
+function GstRateSelect({
+  value,
+  onChange,
+  gst,
+  taxes,
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  gst: GstRates | null;
+  taxes: Tax[];
+  className: string;
+}) {
+  const rates = Array.from(
+    new Set([...(gst?.rates ?? []), ...taxes.map((t) => Number(t.rate))])
+  ).sort((a, b) => a - b);
+  return (
+    <select
+      className={className}
+      value={value || String(gst?.restaurant_rate ?? "")}
+      onChange={(e) => onChange(e.target.value)}
+      title="GST rate"
+    >
+      {rates.map((r) => (
+        <option key={r} value={String(r)}>
+          GST {r}%
+        </option>
+      ))}
+    </select>
   );
 }
 
