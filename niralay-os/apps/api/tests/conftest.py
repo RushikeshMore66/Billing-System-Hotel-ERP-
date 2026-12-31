@@ -10,6 +10,9 @@ Provides:
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
+from pathlib import Path
 from typing import Generator
 import pytest
 from app.models.user import User
@@ -17,7 +20,10 @@ from app.core.security import create_access_token
 
 # Override environment BEFORE importing the app so settings load with test values
 os.environ["ENVIRONMENT"] = "testing"
-os.environ["DATABASE_URL"] = "sqlite:///./test_niralayos.db"
+# Set TEST_DATABASE_URL to run the suite on PostgreSQL, with the schema built by
+# the real Alembic migrations (SQLite hides column type errors).
+_PG_URL = os.environ.get("TEST_DATABASE_URL", "")
+os.environ["DATABASE_URL"] = _PG_URL or "sqlite:///./test_niralayos.db"
 os.environ.setdefault("SECRET_KEY", "test_secret_key_for_testing_only_min_32_chars!")
 os.environ.setdefault("LOG_FORMAT", "text")
 os.environ.setdefault("LOG_LEVEL", "WARNING")
@@ -27,7 +33,7 @@ from app.core.settings import get_settings
 get_settings.cache_clear()
 
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import sessionmaker, Session  # noqa: E402
 
 from app.database.base import Base  # noqa: E402
@@ -44,19 +50,37 @@ import app.database.session as _session_mod  # noqa: E402
 # ---------------------------------------------------------------------------
 from sqlalchemy.pool import StaticPool
 
-TEST_DATABASE_URL = "sqlite://"
-
-_test_engine = create_engine(
-    TEST_DATABASE_URL,
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-)
+if _PG_URL:
+    _test_engine = create_engine(_PG_URL)
+else:
+    _test_engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
 _TestingSessionLocal = sessionmaker(
     bind=_test_engine,
     autocommit=False,
     autoflush=False,
     expire_on_commit=False,
 )
+
+
+def _reset_postgres_schema() -> None:
+    """Wipe the test database and rebuild it with `alembic upgrade head`."""
+    database = _test_engine.url.database or ""
+    if "test" not in database:
+        raise RuntimeError(
+            f"Refusing to wipe database '{database}': its name must contain 'test'."
+        )
+    with _test_engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+    )
 
 
 def override_get_db() -> Generator[Session, None, None]:
@@ -83,6 +107,10 @@ def create_test_tables():
     ``index already exists`` OperationalError that occurs when SQLite
     StaticPool retains schema state between pytest runs in the same process.
     """
+    if _PG_URL:
+        _reset_postgres_schema()
+        yield
+        return
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield

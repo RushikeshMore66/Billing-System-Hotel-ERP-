@@ -32,8 +32,9 @@ class Reservation(AuditMixin, Base):
     adults: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     children: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     
-    status: Mapped[ReservationStatus] = mapped_column(SQLEnum(ReservationStatus), nullable=False, default=ReservationStatus.PENDING, index=True)
-    source: Mapped[ReservationSource] = mapped_column(SQLEnum(ReservationSource), nullable=False, default=ReservationSource.DIRECT)
+    # The database columns are VARCHAR(50) holding the enum names (migration 0004).
+    status: Mapped[ReservationStatus] = mapped_column(SQLEnum(ReservationStatus, native_enum=False, length=50), nullable=False, default=ReservationStatus.PENDING, index=True)
+    source: Mapped[ReservationSource] = mapped_column(SQLEnum(ReservationSource, native_enum=False, length=50), nullable=False, default=ReservationSource.DIRECT)
     
     rate_plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("rate_plans.id", ondelete="SET NULL"), nullable=True)
     

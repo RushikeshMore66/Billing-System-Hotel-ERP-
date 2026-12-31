@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -321,7 +322,7 @@ class Payment(AuditMixin, Base):
 
     # For refunds
     is_refund: Mapped[bool] = mapped_column(
-        Integer,
+        Boolean,
         nullable=False,
         default=False,
     )

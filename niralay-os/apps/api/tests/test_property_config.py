@@ -409,9 +409,10 @@ class TestCurrencies:
         assert r.status_code == 422
 
     def test_cannot_delete_default_currency(self, superuser_client: TestClient) -> None:
+        # Not INR: the migrations already seed it on PostgreSQL.
         r = superuser_client.post(
             "/api/v1/property/currencies",
-            json={"code": "INR", "name": "Indian Rupee", "symbol": "Rs", "exchange_rate": "1.0"},
+            json={"code": "NZD", "name": "New Zealand Dollar", "symbol": "$", "exchange_rate": "1.0"},
         )
         # Assuming the first currency might be set as default or we can set it
         superuser_client.patch(f"/api/v1/property/currencies/{r.json()['data']['id']}", json={"is_default": True})

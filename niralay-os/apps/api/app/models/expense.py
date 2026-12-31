@@ -15,6 +15,7 @@ from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     Date,
     ForeignKey,
     Index,
@@ -46,7 +47,7 @@ class ExpenseCategory(AuditMixin, Base):
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_system: Mapped[bool] = mapped_column(
-        Integer,  # Using Integer as boolean for SQLite compatibility
+        Boolean,
         nullable=False,
         default=False,
         comment="System categories cannot be deleted",
