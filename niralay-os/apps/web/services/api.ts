@@ -131,6 +131,8 @@ export interface Reservation {
   guest_id: number;
   room_id?: number;
   room_type_id: number;
+  room_number?: string;
+  room_type_name?: string;
   check_in_date: string;
   check_out_date: string;
   nights: number;

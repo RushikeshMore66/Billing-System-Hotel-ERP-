@@ -52,6 +52,14 @@ class Reservation(AuditMixin, Base):
     room_type: Mapped["RoomType"] = relationship("RoomType", lazy="joined")
     status_history: Mapped[list["ReservationStatusHistory"]] = relationship("ReservationStatusHistory", back_populates="reservation")
 
+    @property
+    def room_number(self) -> Optional[str]:
+        return self.room.room_number if self.room else None
+
+    @property
+    def room_type_name(self) -> Optional[str]:
+        return self.room_type.name if self.room_type else None
+
 
 class ReservationStatusHistory(Base):
     """

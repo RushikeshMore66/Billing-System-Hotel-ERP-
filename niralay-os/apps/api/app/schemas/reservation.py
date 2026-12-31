@@ -63,6 +63,8 @@ class ReservationResponse(ReservationBase):
     guest_id: int
     status: ReservationStatus
     guest: Optional[GuestResponse] = None
+    room_number: Optional[str] = None
+    room_type_name: Optional[str] = None
     is_active: bool
     created_at: datetime
 
