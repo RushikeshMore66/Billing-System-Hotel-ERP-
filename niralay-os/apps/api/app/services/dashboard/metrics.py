@@ -13,7 +13,7 @@ from datetime import date
 from typing import Iterable
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, lazyload, selectinload
 
 from app.core.business_day import business_date
 from app.core.constants import ReservationStatus
@@ -64,7 +64,12 @@ class ReservationCounts:
 
 
 def _active_reservations(db: Session) -> list[Reservation]:
-    return list(db.scalars(select(Reservation).where(Reservation.is_active.is_(True))).all())
+    # Counting needs columns only; relationships load if a row is actually shown.
+    return list(
+        db.scalars(
+            select(Reservation).options(lazyload("*")).where(Reservation.is_active.is_(True))
+        ).all()
+    )
 
 
 def checkout_days(db: Session, reservations: list[Reservation]) -> list[date]:
@@ -122,15 +127,19 @@ def todays_reservations(db: Session, day: date, limit: int = 5) -> list[Reservat
 # ---------------------------------------------------------------------------
 # Revenue
 # ---------------------------------------------------------------------------
-def bills_for_day(db: Session, day: date) -> list[Bill]:
+def bills_between(db: Session, start: date, end: date) -> list[Bill]:
     return list(
         db.scalars(
             select(Bill)
-            .options(selectinload(Bill.items))
-            .where(Bill.deleted_at.is_(None), Bill.bill_date == day)
+            .options(selectinload(Bill.items), lazyload(Bill.payments))
+            .where(Bill.deleted_at.is_(None), Bill.bill_date.between(start, end))
             .order_by(Bill.id.desc())
         ).all()
     )
+
+
+def bills_for_day(db: Session, day: date) -> list[Bill]:
+    return bills_between(db, day, day)
 
 
 def revenue_bills(bills: Iterable[Bill]) -> list[Bill]:
@@ -139,7 +148,7 @@ def revenue_bills(bills: Iterable[Bill]) -> list[Bill]:
 
 def outstanding_bills(db: Session, up_to: date | None = None) -> list[Bill]:
     """Issued or part-paid bills still owed; shared by the dashboard and Night Brief."""
-    query = select(Bill).where(
+    query = select(Bill).options(lazyload("*")).where(
         Bill.is_active.is_(True),
         Bill.status.in_(["issued", "partially_paid"]),
         Bill.amount_due > 0,

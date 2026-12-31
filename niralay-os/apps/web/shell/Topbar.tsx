@@ -90,7 +90,7 @@ interface TopbarProps {
 export function Topbar({ title, onMenuToggle }: TopbarProps) {
   const router = useRouter();
   const { user, logout } = useAuth();
-  const [propertyLabel, setPropertyLabel] = useState<string>("Local Station");
+  const [propertyLabel, setPropertyLabel] = useState<string | null>(null); // null = loading
   const [alerts, setAlerts] = useState<InventoryItem[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
@@ -113,9 +113,11 @@ export function Topbar({ title, onMenuToggle }: TopbarProps) {
               ? `${res.data.hotel_name} · ${res.data.city}`
               : res.data.hotel_name
           );
+        } else {
+          setPropertyLabel("My Property");
         }
       })
-      .catch(() => {});
+      .catch(() => setPropertyLabel("My Property"));
 
     inventoryApi
       .getLowStockAlerts(10)
@@ -270,9 +272,17 @@ export function Topbar({ title, onMenuToggle }: TopbarProps) {
         {/* Active Property */}
         <div className="hidden lg:flex items-center gap-1.5 text-text-secondary text-xs max-w-[200px]">
           <Building2 size={15} className="text-primary shrink-0" />
-          <span className="font-medium truncate" title={propertyLabel}>
-            {propertyLabel}
-          </span>
+          {propertyLabel === null ? (
+            <span
+              role="status"
+              aria-label="Loading property name"
+              className="inline-block h-3 w-28 rounded bg-border animate-pulse"
+            />
+          ) : (
+            <span className="font-medium truncate" title={propertyLabel}>
+              {propertyLabel}
+            </span>
+          )}
         </div>
 
         <div className="w-px h-5 bg-border mx-1 hidden lg:block" />

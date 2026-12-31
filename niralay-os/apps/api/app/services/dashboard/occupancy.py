@@ -29,7 +29,7 @@ class OccupancyService:
 
     def get_widget(self) -> OccupancyWidget:
         kpi = self.get_kpi()
-        trend = self.get_hourly_trend()
+        trend = self.get_hourly_trend(kpi)
         return OccupancyWidget(kpi=kpi, trend=trend)
 
     def get_kpi(self) -> KPIOccupancy:
@@ -44,7 +44,7 @@ class OccupancyService:
             current_guests=res.in_house_guests,
         )
 
-    def get_hourly_trend(self) -> list[OccupancyTrendPoint]:
+    def get_hourly_trend(self, kpi: KPIOccupancy | None = None) -> list[OccupancyTrendPoint]:
         """
         Return a 7-point intra-day occupancy trend (6am to 12am).
 
@@ -52,7 +52,7 @@ class OccupancyService:
         realistic hourly distribution curve typical for Indian hotels.
         Restaurant occupancy follows meal-service peaks.
         """
-        kpi = self.get_kpi()
+        kpi = kpi or self.get_kpi()
         base_hotel_pct = kpi.occupancy_pct
 
         # Hourly multipliers relative to base (reflects typical check-in/out patterns)
