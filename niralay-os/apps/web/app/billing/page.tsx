@@ -328,7 +328,7 @@ function BillDetailModal({
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between border-b border-border pb-4 gap-3 sm:gap-4">
                   <div>
                     <h3 className="text-lg font-bold text-text-primary">
-                      {property?.hotel_name || "NiralayOS Hospitality"}
+                      {property?.hotel_name || "Niralay Billing"}
                     </h3>
                     {(property?.address_line1 || property?.city) && (
                       <p className="text-xs text-text-secondary mt-0.5">

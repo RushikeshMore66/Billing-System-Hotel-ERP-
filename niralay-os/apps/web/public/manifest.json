@@ -1,6 +1,6 @@
 {
-  "name": "Niralay Resort Billing",
-  "short_name": "NiralayOS",
+  "name": "Niralay Billing",
+  "short_name": "Niralay Billing",
   "description": "Niralay Resort & Restaurant Billing, Reservations, and Nightly Owner Brief",
   "start_url": "/",
   "scope": "/",

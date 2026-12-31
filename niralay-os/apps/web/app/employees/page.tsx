@@ -276,7 +276,7 @@ export default function EmployeesPage() {
   const handleCopyCredentials = async () => {
     if (!sharedCreds) return;
     const text = [
-      "NiralayOS Staff Login",
+      "Niralay Billing Staff Login",
       `Name: ${sharedCreds.fullName}`,
       `Role: ${sharedCreds.roleName}`,
       `Email: ${sharedCreds.email}`,

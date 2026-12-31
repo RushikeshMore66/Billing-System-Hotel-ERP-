@@ -215,7 +215,7 @@ if __name__ == "__main__":
     url = f"http://127.0.0.1:{port}/"
 
     if _is_already_running(port):
-        print(f"NiralayOS is already running at {url} — opening browser...")
+        print(f"Niralay Billing is already running at {url} — opening browser...")
         webbrowser.open(url)
         sys.exit(0)
 
@@ -238,7 +238,7 @@ if __name__ == "__main__":
         else ("Supabase Auth Only" if cfg.SUPABASE_AUTH_ENABLED else "Local JWT Auth")
     )
 
-    print(f"Starting NiralayOS locally at {url}")
+    print(f"Starting Niralay Billing locally at {url}")
     if host == "0.0.0.0":
         lan_ips = _detect_lan_ips()
         for ip in lan_ips:

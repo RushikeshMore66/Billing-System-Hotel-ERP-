@@ -40,7 +40,7 @@ def send_password_reset_email(
         return False
 
     from_addr = (cfg.EMAILS_FROM_ADDRESS or cfg.SMTP_USERNAME or "noreply@niralayos.com").strip()
-    from_name = (cfg.EMAILS_FROM_NAME or cfg.APP_NAME or "NiralayOS").strip()
+    from_name = (cfg.EMAILS_FROM_NAME or cfg.APP_NAME or "Niralay Billing").strip()
     recipient_name = (full_name or "Owner").strip()
 
     plain_body = (
@@ -51,7 +51,7 @@ def send_password_reset_email(
         f"If you did not request this, you can safely ignore this email — your password will stay unchanged.\n"
     )
 
-    safe_app = html.escape(cfg.APP_NAME or "NiralayOS", quote=True)
+    safe_app = html.escape(cfg.APP_NAME or "Niralay Billing", quote=True)
     safe_name = html.escape(recipient_name, quote=True)
     safe_url = html.escape(reset_url, quote=True)
 

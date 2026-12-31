@@ -43,7 +43,7 @@ class TestSettings:
 
     def test_app_name(self):
         settings = get_settings()
-        assert settings.APP_NAME == "NiralayOS"
+        assert settings.APP_NAME == "Niralay Billing"
 
     def test_environment_is_testing(self):
         settings = get_settings()

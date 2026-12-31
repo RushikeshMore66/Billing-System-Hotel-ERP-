@@ -102,7 +102,7 @@ export default function HelpPage() {
       <div>
         <h1 className="ndl-page-title">Help & System Diagnostics</h1>
         <p className="text-text-secondary text-sm mt-1">
-          Quick-start launch guide and live health status for your NiralayOS system
+          Quick-start launch guide and live health status for your Niralay Billing system
         </p>
       </div>
 

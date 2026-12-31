@@ -262,7 +262,7 @@ async def restore_backup(
     if not raw_bytes.startswith(_SQLITE_MAGIC):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file format. Please upload a valid NiralayOS .db backup file.",
+            detail="Invalid file format. Please upload a valid Niralay Billing .db backup file.",
         )
 
     fd, tmp_name = tempfile.mkstemp(prefix="niralay_restore_", suffix=".db")
@@ -287,7 +287,7 @@ async def restore_backup(
             if not {"users", "bills"}.issubset(tables):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Uploaded file is not a valid NiralayOS database.",
+                    detail="Uploaded file is not a valid Niralay Billing database.",
                 )
         finally:
             check_conn.close()

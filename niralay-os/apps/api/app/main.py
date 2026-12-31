@@ -29,7 +29,7 @@ _cfg = get_settings()
 # ---------------------------------------------------------------------------
 app = FastAPI(
     title=_cfg.APP_NAME,
-    description="Production-grade Hospitality ERP Platform",
+    description="Production-grade Hotel Management Platform",
     version=_cfg.APP_VERSION,
     docs_url="/docs" if not _cfg.is_production else None,
     redoc_url="/redoc" if not _cfg.is_production else None,

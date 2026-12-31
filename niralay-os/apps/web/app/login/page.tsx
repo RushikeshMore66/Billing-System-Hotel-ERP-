@@ -129,7 +129,7 @@ export default function LoginPage() {
             <Building2 size={32} className="text-white" />
           </div>
           <h2 className="text-center text-3xl font-extrabold text-text-primary tracking-tight">
-            NiralayOS
+            Niralay Billing
           </h2>
           <p className="mt-2 text-center text-sm text-text-secondary">
             {viewMode === "forgot"

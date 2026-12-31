@@ -171,7 +171,7 @@ export default function AIInsightsPage() {
           border: "#BAE6FD",
           impact: "Low",
           title: "Ready for Live Operations",
-          summary: "Your NiralayOS system is active. Insights update automatically as you create bills, reservations, and stock entries.",
+          summary: "Your Niralay Billing system is active. Insights update automatically as you create bills, reservations, and stock entries.",
           recommendation: "Visit Settings to configure your GSTIN and download a backup.",
           href: "/settings",
           metrics: [],

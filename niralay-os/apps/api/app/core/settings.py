@@ -39,9 +39,9 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     # Application
     # ------------------------------------------------------------------
-    APP_NAME: str = "NiralayOS"
+    APP_NAME: str = "Niralay Billing"
     APP_VERSION: str = "1.0.0"
-    APP_DESCRIPTION: str = "Hospitality ERP Platform"
+    APP_DESCRIPTION: str = "Hotel Management Platform"
     API_PREFIX: str = "/api/v1"
     DEBUG: bool = False
     ENVIRONMENT: Environment = Environment.DEVELOPMENT
@@ -163,7 +163,7 @@ class Settings(BaseSettings):
     SMTP_USERNAME: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_USE_TLS: bool = True
-    EMAILS_FROM_NAME: str = "NiralayOS"
+    EMAILS_FROM_NAME: str = "Niralay Billing"
     EMAILS_FROM_ADDRESS: str = "noreply@niralayos.com"
 
     # ------------------------------------------------------------------
