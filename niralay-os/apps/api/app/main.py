@@ -40,7 +40,19 @@ app = FastAPI(
 # ---------------------------------------------------------------------------
 # Middleware (order matters — outermost first)
 # ---------------------------------------------------------------------------
-# 1. CORS — must be first so preflight requests are handled correctly
+# 0. Turn unhandled errors into JSON *inside* CORS. Starlette runs the
+#    Exception handler below outside every middleware, so its response has no
+#    CORS headers and browsers only report "Failed to fetch".
+#    (Middleware added first is innermost.)
+@app.middleware("http")
+async def unhandled_error_middleware(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as exc:
+        return await unhandled_exception_handler(request, exc)
+
+
+# 1. CORS
 app.add_middleware(CORSMiddleware, **build_cors_kwargs())
 
 # 2. Request ID — must run before logging so log lines carry the ID
