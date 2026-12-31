@@ -25,6 +25,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.business_day import business_today
 from app.core.constants import ReservationStatus
 from app.core.settings import get_settings
 from app.models.billing import Bill, Payment
@@ -37,6 +38,7 @@ from app.models.reservation import Reservation
 from app.repositories.business_settings import BusinessSettingsRepository
 from app.services.dashboard.metrics import (
     bills_for_day,
+    outstanding_bills,
     reservation_counts,
     revenue_bills,
     room_counts,
@@ -103,13 +105,13 @@ class NightSummaryService:
 
     def get_summary(self, report_date: Optional[date] = None) -> NightSummaryReport:
         """Compute live summary for `report_date`, preserving snapshot email metadata if present."""
-        target_date = report_date or date.today()
+        target_date = report_date or business_today()
         existing = self._get_snapshot(target_date)
         return self._build_report(target_date, use_ai=False, existing_snapshot=existing)
 
     def generate_and_save(self, report_date: Optional[date] = None) -> NightSummaryReport:
         """Compute summary (with optional AI enhancement) and upsert into `night_audit_reports`."""
-        target_date = report_date or date.today()
+        target_date = report_date or business_today()
         existing = self._get_snapshot(target_date)
         report = self._build_report(target_date, use_ai=True, existing_snapshot=existing)
         self._upsert_snapshot(report, existing=existing)
@@ -160,7 +162,7 @@ class NightSummaryService:
 
     def send_owner_email(self, report_date: Optional[date] = None) -> SendEmailResult:
         """Generate/refresh snapshot and email the owner night brief via SMTP."""
-        target_date = report_date or date.today()
+        target_date = report_date or business_today()
         report = self.generate_and_save(target_date)
 
         cfg = get_settings()
@@ -305,7 +307,12 @@ class NightSummaryService:
 
         valid_bills = revenue_bills(bills)
         total_billed = round(sum(float(b.total_amount) for b in valid_bills), 2)
-        total_pending = round(sum(float(b.amount_due) for b in valid_bills), 2)
+        # Same bills as the dashboard; a past night excludes bills raised later.
+        owed = outstanding_bills(
+            self.db, up_to=target_date if target_date < business_today() else None
+        )
+        total_pending = round(sum(float(b.amount_due) for b in owed), 2)
+        pending_count = len(owed)
 
         room_rev, rest_rev, other_rev = self._split_revenue_by_category(valid_bills)
 
@@ -445,6 +452,7 @@ class NightSummaryService:
             "total_billed": total_billed,
             "total_collected": total_collected,
             "total_pending": total_pending,
+            "pending_count": pending_count,
             "room_revenue": room_rev,
             "restaurant_revenue": rest_rev,
             "other_revenue": other_rev,
@@ -492,6 +500,7 @@ class NightSummaryService:
             total_billed=total_billed,
             total_collected=total_collected,
             total_pending=total_pending,
+            pending_count=pending_count,
             room_revenue=room_rev,
             restaurant_revenue=rest_rev,
             other_revenue=other_rev,
@@ -584,9 +593,8 @@ class NightSummaryService:
 
         alerts: list[str] = []
         if total_pending > 0:
-            unpaid_cnt = ctx["issued_count"] + ctx["partial_count"] + ctx["draft_count"]
             alerts.append(
-                f"{_fmt_money(total_pending, ccy)} pending collection across {unpaid_cnt} open bill(s)."
+                f"{_fmt_money(total_pending, ccy)} pending collection across {ctx['pending_count']} open bill(s)."
             )
         if ctx["low_stock_count"] > 0:
             alerts.append(

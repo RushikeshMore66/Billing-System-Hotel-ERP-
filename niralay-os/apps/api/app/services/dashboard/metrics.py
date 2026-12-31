@@ -15,10 +15,11 @@ from typing import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.business_day import business_date
 from app.core.constants import ReservationStatus
 from app.models.billing import Bill
 from app.models.property import Room
-from app.models.reservation import Reservation
+from app.models.reservation import Reservation, ReservationStatusHistory
 
 _NON_REVENUE_BILL_STATUSES = ("void", "refunded")
 _INACTIVE_RESERVATION = (ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW)
@@ -66,13 +67,31 @@ def _active_reservations(db: Session) -> list[Reservation]:
     return list(db.scalars(select(Reservation).where(Reservation.is_active.is_(True))).all())
 
 
+def checkout_days(db: Session, reservations: list[Reservation]) -> list[date]:
+    """The day each guest left, or is due to leave if still here."""
+    left_at = {
+        row.reservation_id: row.changed_at
+        for row in db.scalars(
+            select(ReservationStatusHistory)
+            .where(ReservationStatusHistory.to_status == ReservationStatus.CHECKED_OUT.value)
+            .order_by(ReservationStatusHistory.changed_at)
+        )
+    }
+    return [
+        business_date(left_at[r.id])
+        if r.status == ReservationStatus.CHECKED_OUT and r.id in left_at
+        else r.check_out_date
+        for r in reservations
+    ]
+
+
 def reservation_counts(db: Session, day: date) -> ReservationCounts:
     all_res = _active_reservations(db)
     live = [r for r in all_res if r.status not in _INACTIVE_RESERVATION]
     arrivals = [r for r in live if r.check_in_date == day]
     return ReservationCounts(
         check_ins=len(arrivals),
-        check_outs=sum(1 for r in live if r.check_out_date == day),
+        check_outs=checkout_days(db, live).count(day),
         new_today=sum(1 for r in all_res if r.created_at is not None and r.created_at.date() == day),
         pending_arrivals=sum(
             1 for r in arrivals
@@ -116,6 +135,18 @@ def bills_for_day(db: Session, day: date) -> list[Bill]:
 
 def revenue_bills(bills: Iterable[Bill]) -> list[Bill]:
     return [b for b in bills if b.status not in _NON_REVENUE_BILL_STATUSES]
+
+
+def outstanding_bills(db: Session, up_to: date | None = None) -> list[Bill]:
+    """Issued or part-paid bills still owed; shared by the dashboard and Night Brief."""
+    query = select(Bill).where(
+        Bill.is_active.is_(True),
+        Bill.status.in_(["issued", "partially_paid"]),
+        Bill.amount_due > 0,
+    )
+    if up_to is not None:
+        query = query.where(Bill.bill_date <= up_to)
+    return list(db.scalars(query).all())
 
 
 def split_revenue_by_category(bills: list[Bill]) -> tuple[float, float, float]:

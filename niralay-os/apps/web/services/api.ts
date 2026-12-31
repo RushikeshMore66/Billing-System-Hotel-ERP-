@@ -1536,6 +1536,7 @@ export interface NightSummaryReport {
   total_billed: number;
   total_collected: number;
   total_pending: number;
+  pending_count: number;
   room_revenue: number;
   restaurant_revenue: number;
   other_revenue: number;

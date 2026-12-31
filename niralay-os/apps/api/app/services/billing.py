@@ -14,6 +14,7 @@ from typing import Optional, Sequence
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.business_day import business_today
 from app.models.billing import Bill, BillItem, Payment
 from app.repositories.billing import BillRepository, PaymentRepository
 from app.schemas.billing import BillCreate, BillItemCreate, BillUpdate, PaymentCreate
@@ -241,7 +242,7 @@ class BillingService:
             bill_id=bill_id,
             payment_method_id=data.payment_method_id,
             amount=payment_amount,
-            payment_date=data.payment_date or datetime.now(timezone.utc).date(),
+            payment_date=data.payment_date or business_today(),
             status="success",
             reference_number=data.reference_number,
             transaction_id=data.transaction_id,
