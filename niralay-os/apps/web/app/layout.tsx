@@ -12,26 +12,26 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: "NiralayOS — Niralay Resort Billing & Operations",
-    template: "%s | NiralayOS",
+    default: "Niralay Billing — Hotel Management Platform",
+    template: "%s | Niralay Billing",
   },
   description:
-    "NiralayOS is the resort & restaurant hospitality operating system for Niralay Resort. Manage reservations, rooms, billing, inventory, finance, and nightly owner briefs.",
+    "Niralay Billing is the hotel management platform for Niralay Resort. Manage reservations, rooms, billing, inventory, finance, and nightly owner briefs.",
   keywords: [
     "Niralay Resort",
     "hotel management",
     "resort PMS",
     "restaurant billing",
     "hospitality software",
-    "NiralayOS",
+    "Niralay Billing",
   ],
   authors: [{ name: "Niralay Software" }],
-  applicationName: "Niralay Resort Billing",
+  applicationName: "Niralay Billing",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "NiralayOS",
+    title: "Niralay Billing",
   },
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],

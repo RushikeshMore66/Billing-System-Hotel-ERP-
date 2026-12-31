@@ -14,9 +14,11 @@ from typing import Optional, Sequence
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.business_day import business_today
 from app.models.billing import Bill, BillItem, Payment
 from app.repositories.billing import BillRepository, PaymentRepository
 from app.schemas.billing import BillCreate, BillItemCreate, BillUpdate, PaymentCreate
+from app.services.gst import GstRates
 
 
 def _generate_bill_number(db: Session) -> str:
@@ -71,6 +73,17 @@ def _compute_item_totals(item_data: BillItemCreate) -> dict:
     }
 
 
+def apply_gst(db: Session, items: list[BillItemCreate]) -> list[BillItemCreate]:
+    """Set the configured room / restaurant GST rate on new bill lines."""
+    rates = GstRates.load(db)
+    return [
+        i.model_copy(update={
+            "tax_rate": rates.line_rate(i.item_type, i.unit_price, i.discount_pct, i.tax_rate)
+        })
+        for i in items
+    ]
+
+
 class BillingService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -113,6 +126,15 @@ class BillingService:
             limit=limit,
         )
 
+    def preview(self, items: list[BillItemCreate]) -> dict:
+        """Totals a new bill with these lines would have. Saves nothing."""
+        lines = []
+        for item in apply_gst(self.db, items):
+            lines.append({**item.model_dump(), **_compute_item_totals(item)})
+        subtotal = sum((line["amount"] for line in lines), Decimal("0"))
+        tax = sum((line["tax_amount"] for line in lines), Decimal("0"))
+        return {"items": lines, "subtotal": subtotal, "tax_amount": tax, "total_amount": subtotal + tax}
+
     def create(self, data: BillCreate, current_user: Optional[str] = None) -> Bill:
         """
         Create a new bill with its line items.
@@ -142,7 +164,7 @@ class BillingService:
         self.db.flush()
 
         # Add line items and compute totals
-        self._recalculate_items(bill, data.items)
+        self._recalculate_items(bill, apply_gst(self.db, data.items))
 
         self.db.flush()
         self.db.expire(bill)
@@ -169,7 +191,7 @@ class BillingService:
                 notes=i.notes,
             )
             for i in existing
-        ] + items
+        ] + apply_gst(self.db, items)
         self._recalculate_items(bill, all_items_data)
         self.db.flush()
         self.db.expire(bill)
@@ -220,7 +242,7 @@ class BillingService:
             bill_id=bill_id,
             payment_method_id=data.payment_method_id,
             amount=payment_amount,
-            payment_date=data.payment_date or datetime.now(timezone.utc).date(),
+            payment_date=data.payment_date or business_today(),
             status="success",
             reference_number=data.reference_number,
             transaction_id=data.transaction_id,

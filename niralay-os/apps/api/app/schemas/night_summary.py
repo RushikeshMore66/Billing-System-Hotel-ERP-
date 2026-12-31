@@ -56,6 +56,7 @@ class NightSummaryReport(BaseModel):
     total_billed: float = 0.0
     total_collected: float = 0.0
     total_pending: float = 0.0
+    pending_count: int = 0
     room_revenue: float = 0.0
     restaurant_revenue: float = 0.0
     other_revenue: float = 0.0
@@ -121,4 +122,5 @@ class WhatsappTextOut(BaseModel):
 class NetworkInfoOut(BaseModel):
     local_urls: list[str]
     lan_enabled: bool
+    cloud: bool = False
     port: int

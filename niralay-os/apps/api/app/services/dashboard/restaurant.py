@@ -45,6 +45,16 @@ class RestaurantService:
     def get_weekly_trend(self) -> list[RevenueTrendPoint]:
         today = date.today()
         week_start = today - timedelta(days=today.weekday())
+        by_day: dict[date, list] = {}
+        for bill in metrics.bills_between(
+            self._db, week_start - timedelta(days=7), week_start + timedelta(days=6)
+        ):
+            by_day.setdefault(bill.bill_date, []).append(bill)
+
+        def restaurant_revenue(day: date) -> float:
+            valid = metrics.revenue_bills(by_day.get(day, []))
+            return metrics.split_revenue_by_category(valid)[1]
+
         trend: list[RevenueTrendPoint] = []
         for i in range(7):
             this_day = week_start + timedelta(days=i)
@@ -53,8 +63,8 @@ class RestaurantService:
                 RevenueTrendPoint(
                     day=_WEEKDAY_ABBR[i],
                     date=this_day,
-                    revenue=metrics.day_revenue(self._db, this_day).restaurant,
-                    last_week=metrics.day_revenue(self._db, last_day).restaurant,
+                    revenue=restaurant_revenue(this_day),
+                    last_week=restaurant_revenue(last_day),
                 )
             )
         return trend

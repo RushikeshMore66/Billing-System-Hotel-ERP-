@@ -250,7 +250,7 @@ export default function NightReportPage() {
               <span className="text-[11px] text-text-secondary">
                 {report.ai_mode === "gemini" || report.ai_mode === "openai"
                   ? `AI Enhanced (${report.ai_mode})`
-                  : "Live Local Audit"}
+                  : "Live Audit"}
               </span>
             )}
           </div>
@@ -453,8 +453,7 @@ export default function NightReportPage() {
                 {fmtCurrency(report.total_billed)}
               </p>
               <p className="text-xs text-text-secondary mt-1">
-                {report.total_bills} bills · {report.paid_count} paid ·{" "}
-                {report.issued_count + report.partial_count} open
+                {report.total_bills} bills · {report.paid_count} paid
               </p>
             </div>
 
@@ -471,8 +470,14 @@ export default function NightReportPage() {
                 {fmtCurrency(report.total_collected)}
               </p>
               <p className="text-xs text-text-secondary mt-1">
-                Room {fmtCurrency(report.room_revenue)} · Food{" "}
-                {fmtCurrency(report.restaurant_revenue)}
+                {report.payment_breakdown.length === 0
+                  ? "No payments received"
+                  : report.payment_breakdown
+                      .map(
+                        (p) =>
+                          `${p.payment_type.replace(/_/g, " ")} ${fmtCurrency(p.amount)}`
+                      )
+                      .join(" · ")}
               </p>
             </div>
 
@@ -489,8 +494,7 @@ export default function NightReportPage() {
                 {fmtCurrency(report.total_pending)}
               </p>
               <p className="text-xs text-text-secondary mt-1">
-                {report.issued_count} issued · {report.partial_count} partial ·{" "}
-                {report.draft_count} draft
+                {report.pending_count} outstanding bill(s)
               </p>
             </div>
 

@@ -161,7 +161,7 @@ def get_current_user(
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Your account is not registered as staff in NiralayOS. Contact an administrator.",
+                detail="Your account is not registered as staff in Niralay Billing. Contact an administrator.",
             )
         if not user.is_active:
             raise HTTPException(

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
 from app.api.dependencies import get_db, require_permission
+from app.core.deployment import is_cloud
 from app.core.settings import get_settings
 from app.database.base import Base
 from app.database.session import get_engine
@@ -118,11 +119,14 @@ def get_backup_info(
     cfg = get_settings()
     engine = get_engine()
     sqlite_path = _resolve_sqlite_path(cfg.DATABASE_URL)
-    backup_dir = _resolve_backup_dir(db)
+    cloud = is_cloud()
+    # A hosted server's disk is wiped on redeploy, so nothing is kept there.
+    backup_dir = None if cloud else _resolve_backup_dir(db)
+    entries = backup_dir.glob("niralay-backup-*") if backup_dir else []
 
     db_size = sqlite_path.stat().st_size if sqlite_path and sqlite_path.exists() else None
     backups = []
-    for entry in sorted(backup_dir.glob("niralay-backup-*"), key=lambda p: p.stat().st_mtime, reverse=True)[:25]:
+    for entry in sorted(entries, key=lambda p: p.stat().st_mtime, reverse=True)[:25]:
         stat = entry.stat()
         backups.append({
             "filename": entry.name,
@@ -135,7 +139,8 @@ def get_backup_info(
         "database_file": sqlite_path.name if sqlite_path else None,
         "database_path": str(sqlite_path) if sqlite_path else None,
         "database_size_bytes": db_size,
-        "backup_directory": str(backup_dir),
+        "backup_directory": str(backup_dir) if backup_dir else None,
+        "cloud": cloud,
         "restore_supported": sqlite_path is not None,
         "backups": backups,
     })
@@ -152,6 +157,11 @@ def create_backup(
     current_user: User = Depends(require_permission("settings:manage")),
 ) -> SuccessResponse[dict]:
     cfg = get_settings()
+    if is_cloud():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Backups are not stored on the cloud server. Use Download Backup Copy.",
+        )
     sqlite_path = _resolve_sqlite_path(cfg.DATABASE_URL)
     backup_dir = _resolve_backup_dir(db)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -252,7 +262,7 @@ async def restore_backup(
     if not raw_bytes.startswith(_SQLITE_MAGIC):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file format. Please upload a valid NiralayOS .db backup file.",
+            detail="Invalid file format. Please upload a valid Niralay Billing .db backup file.",
         )
 
     fd, tmp_name = tempfile.mkstemp(prefix="niralay_restore_", suffix=".db")
@@ -277,7 +287,7 @@ async def restore_backup(
             if not {"users", "bills"}.issubset(tables):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Uploaded file is not a valid NiralayOS database.",
+                    detail="Uploaded file is not a valid Niralay Billing database.",
                 )
         finally:
             check_conn.close()

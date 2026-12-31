@@ -32,7 +32,7 @@ class TestRoot:
         response = client.get("/")
         data = response.json()
         assert "app" in data
-        assert data["app"] == "NiralayOS"
+        assert data["app"] == "Niralay Billing"
 
     def test_root_contains_version(self, client: TestClient):
         response = client.get("/")
@@ -56,7 +56,7 @@ class TestLiveness:
         response = client.get("/api/v1/health")
         health = response.json()["data"]
         assert health["status"] == "ok"
-        assert health["app"] == "NiralayOS"
+        assert health["app"] == "Niralay Billing"
         assert "version" in health
         assert "uptime_seconds" in health
         assert isinstance(health["uptime_seconds"], float)

@@ -46,6 +46,18 @@ const deptColors: Record<string, string> = {
   Management: "#155E4B",
 };
 
+/** Same rules as the API. Returns the problem, or null when the password is fine. */
+function passwordProblem(password: string): string | null {
+  const missing = [
+    password.length < 12 && "at least 12 characters",
+    !/[A-Z]/.test(password) && "an uppercase letter",
+    !/[a-z]/.test(password) && "a lowercase letter",
+    !/\d/.test(password) && "a digit",
+    !/[^a-zA-Z0-9]/.test(password) && "a symbol",
+  ].filter(Boolean);
+  return missing.length ? `Password needs ${missing.join(", ")}.` : null;
+}
+
 function generateStrongPassword(): string {
   const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   const lower = "abcdefghijkmnopqrstuvwxyz";
@@ -156,6 +168,11 @@ export default function EmployeesPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const problem = passwordProblem(form.password);
+    if (problem) {
+      setFormError(problem);
+      return;
+    }
     setSaving(true);
     setFormError(null);
     try {
@@ -216,6 +233,12 @@ export default function EmployeesPage() {
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    // Check before saving anything, so a bad password doesn't half-apply the edit.
+    const problem = editNewPassword.trim() ? passwordProblem(editNewPassword.trim()) : null;
+    if (problem) {
+      setFormError(problem);
+      return;
+    }
     setSaving(true);
     setFormError(null);
     try {
@@ -253,7 +276,7 @@ export default function EmployeesPage() {
   const handleCopyCredentials = async () => {
     if (!sharedCreds) return;
     const text = [
-      "NiralayOS Staff Login",
+      "Niralay Billing Staff Login",
       `Name: ${sharedCreds.fullName}`,
       `Role: ${sharedCreds.roleName}`,
       `Email: ${sharedCreds.email}`,
@@ -553,7 +576,8 @@ export default function EmployeesPage() {
                 <input
                   type="text"
                   required
-                  pattern="^[a-zA-Z0-9_.-]+$"
+                  minLength={3}
+                  pattern="^[a-zA-Z0-9_.\-]+$"
                   placeholder="cashier1"
                   className="ndl-input text-sm"
                   value={form.username}

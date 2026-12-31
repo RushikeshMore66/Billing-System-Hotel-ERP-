@@ -7,7 +7,7 @@ Falls back to zeros when no billing data exists yet.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -166,26 +166,37 @@ class RevenueService:
             from app.models.billing import Bill
 
             today = datetime.now(timezone.utc)
-
-            result: list[MonthlyRevenuePoint] = []
+            months: list[tuple[int, int]] = []
             for offset in range(5, -1, -1):
-                year = today.year
-                month = today.month - offset
+                year, month = today.year, today.month - offset
                 while month <= 0:
                     month += 12
                     year -= 1
+                months.append((year, month))
 
-                stmt = select(
-                    func.coalesce(func.sum(Bill.amount_paid), 0).label("total"),
-                ).where(
+            bill_year = extract("year", Bill.bill_date)
+            bill_month = extract("month", Bill.bill_date)
+            stmt = (
+                select(
+                    bill_year.label("year"),
+                    bill_month.label("month"),
+                    func.sum(Bill.amount_paid).label("total"),
+                )
+                .where(
                     Bill.is_active.is_(True),
                     Bill.status.in_(["paid", "partially_paid"]),
-                    extract("year", Bill.bill_date) == year,
-                    extract("month", Bill.bill_date) == month,
+                    Bill.bill_date >= date(months[0][0], months[0][1], 1),
                 )
-                row = self._db.execute(stmt).first()
-                total = float(row.total or 0)
+                .group_by(bill_year, bill_month)
+            )
+            totals = {
+                (int(row.year), int(row.month)): float(row.total or 0)
+                for row in self._db.execute(stmt)
+            }
 
+            result: list[MonthlyRevenuePoint] = []
+            for year, month in months:
+                total = totals.get((year, month), 0.0)
                 result.append(
                     MonthlyRevenuePoint(
                         month=_MONTH_ABBR[month - 1],

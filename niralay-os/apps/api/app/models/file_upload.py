@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     BigInteger,
     ForeignKey,
     Index,
@@ -89,7 +90,7 @@ class UploadedFile(AuditMixin, Base):
 
     # Access control
     is_public: Mapped[bool] = mapped_column(
-        Integer,
+        Boolean,
         nullable=False,
         default=False,
         comment="True = accessible without auth (e.g. room photos); False = requires auth",

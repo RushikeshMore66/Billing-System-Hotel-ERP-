@@ -90,8 +90,8 @@ export default function HelpPage() {
       icon: Receipt,
     },
     {
-      title: "6. Back Up Your Local Database",
-      desc: "Download a .db backup regularly to a safe folder or USB drive.",
+      title: "6. Back Up Your Database",
+      desc: "Download a backup regularly to a safe folder or USB drive.",
       href: "/settings",
       icon: HardDrive,
     },
@@ -100,9 +100,9 @@ export default function HelpPage() {
   return (
     <div className="p-6 space-y-6 animate-fade-in max-w-5xl">
       <div>
-        <h1 className="ndl-page-title">Help & Local System Diagnostics</h1>
+        <h1 className="ndl-page-title">Help & System Diagnostics</h1>
         <p className="text-text-secondary text-sm mt-1">
-          Quick-start launch guide and live health status for your local NiralayOS installation
+          Quick-start launch guide and live health status for your Niralay Billing system
         </p>
       </div>
 
@@ -111,7 +111,7 @@ export default function HelpPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Activity size={20} className="text-primary" />
-            <h2 className="ndl-section-title">Local System Status</h2>
+            <h2 className="ndl-section-title">System Status</h2>
           </div>
           <button onClick={checkSystem} disabled={checking} className="ndl-btn-secondary text-xs px-3 py-1.5">
             <RefreshCw size={13} className={checking ? "animate-spin" : ""} /> Check Now
@@ -144,7 +144,7 @@ export default function HelpPage() {
           <div className="p-3.5 rounded-xl bg-background border border-border">
             <p className="text-text-secondary">Platform</p>
             <p className="font-semibold text-text-primary mt-1">
-              {health?.platform ?? "Local"} · v{health?.version ?? "1.0.0"}
+              {health?.platform ?? "Web"} · v{health?.version ?? "1.0.0"}
             </p>
           </div>
           <div className="p-3.5 rounded-xl bg-background border border-border">

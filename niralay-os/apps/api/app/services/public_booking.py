@@ -22,7 +22,8 @@ TRANSACTION OWNERSHIP:
 
 PRICING (Milestone 1):
   Uses RoomType.base_price and optional RoomType.weekend_price.
-  No RatePlan, Season, or Tax applied yet.
+  No RatePlan or Season applied yet. GST is added by ReservationService;
+  the public estimated_total stays before tax.
   The _price_for_stay() function is isolated so future milestones can
   replace it with full RatePlan/Season/Tax logic without changing the API.
 

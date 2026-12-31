@@ -121,6 +121,7 @@ def _bootstrap_env() -> tuple[int, str, str]:
     if not secret_file.exists():
         secret_file.write_text(secrets.token_hex(32), encoding="utf-8")
 
+    os.environ["NIRALAY_LOCAL"] = "1"
     os.environ.setdefault("ENVIRONMENT", "development")
     os.environ.setdefault("DEBUG", "false")
 
@@ -214,7 +215,7 @@ if __name__ == "__main__":
     url = f"http://127.0.0.1:{port}/"
 
     if _is_already_running(port):
-        print(f"NiralayOS is already running at {url} — opening browser...")
+        print(f"Niralay Billing is already running at {url} — opening browser...")
         webbrowser.open(url)
         sys.exit(0)
 
@@ -237,7 +238,7 @@ if __name__ == "__main__":
         else ("Supabase Auth Only" if cfg.SUPABASE_AUTH_ENABLED else "Local JWT Auth")
     )
 
-    print(f"Starting NiralayOS locally at {url}")
+    print(f"Starting Niralay Billing locally at {url}")
     if host == "0.0.0.0":
         lan_ips = _detect_lan_ips()
         for ip in lan_ips:

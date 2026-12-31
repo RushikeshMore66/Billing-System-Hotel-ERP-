@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { usePolling } from "@/hooks/usePolling";
 import Link from "next/link";
 import {
   TrendingUp,
@@ -124,24 +123,22 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchDashboard = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+  const fetchDashboard = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await dashboardApi.getOverview();
       setData(res.data);
       setError(null);
     } catch (err) {
-      if (!silent) setError(err instanceof Error ? err.message : "Failed to load dashboard data");
+      setError(err instanceof Error ? err.message : "Failed to load dashboard data");
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
-
-  usePolling(() => fetchDashboard(true), 8000);
 
   const kpis = data?.kpis;
 

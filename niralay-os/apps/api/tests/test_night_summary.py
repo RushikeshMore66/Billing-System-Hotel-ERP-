@@ -145,7 +145,7 @@ class TestNightSummaryAggregationAndSnapshot:
         )
         assert pay1.status_code == 201, pay1.text
 
-        # 2) Room bill — partially paid via UPI (total = 4000.00, paid = 1500.00)
+        # 2) Room bill — partially paid via UPI (4000.00 + 5% GST = 4200.00, paid = 1500.00)
         b2_resp = superuser_client.post(
             "/api/v1/billing/bills",
             json={
@@ -229,10 +229,10 @@ class TestNightSummaryAggregationAndSnapshot:
         assert data["void_count"] == 1
         assert data["draft_count"] == 0
 
-        assert data["total_billed"] == 5550.0  # 1050 + 4000 + 500
+        assert data["total_billed"] == 5750.0  # 1050 + 4200 + 500
         assert data["total_collected"] == 2550.0  # 1050 cash + 1500 upi
-        assert data["total_pending"] == 3000.0  # 2500 + 500
-        assert data["room_revenue"] == 4000.0
+        assert data["total_pending"] == 3200.0  # 2700 + 500
+        assert data["room_revenue"] == 4200.0
         assert data["restaurant_revenue"] == 1050.0
         assert data["other_revenue"] == 500.0
 
@@ -272,7 +272,7 @@ class TestNightSummaryAggregationAndSnapshot:
         hist = hist_resp.json()["data"]
         matching = [h for h in hist if h["report_date"] == date_str]
         assert len(matching) == 1
-        assert matching[0]["total_billed"] == 5550.0
+        assert matching[0]["total_billed"] == 5750.0
         assert matching[0]["total_collected"] == 2550.0
 
         # WhatsApp text endpoint
@@ -391,7 +391,8 @@ class TestBusinessSettingsNightAuditValidation:
 
 
 class TestNetworkCorsAndScheduler:
-    def test_network_info_endpoint(self, superuser_client: TestClient) -> None:
+    def test_network_info_endpoint(self, superuser_client: TestClient, monkeypatch) -> None:
+        monkeypatch.setenv("NIRALAY_LOCAL", "1")  # LAN URLs exist only on a resort PC
         r = superuser_client.get("/api/v1/night-summary/network-info")
         assert r.status_code == 200
         data = r.json()["data"]

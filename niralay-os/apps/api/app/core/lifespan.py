@@ -120,6 +120,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             from sqlalchemy import text
             from app.database.base import Base
             from app.database.session import get_engine
+            from app.models.settings import BusinessSettings
 
             sqlite_engine = get_engine()
             Base.metadata.create_all(bind=sqlite_engine)
@@ -139,6 +140,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                         )
                     )
                     logger.info("Added missing users.supabase_user_id column to SQLite DB")
+
+                # create_all does not add columns to existing tables.
+                biz = BusinessSettings.__table__
+                existing = {
+                    row[1]
+                    for row in conn.execute(text(f"PRAGMA table_info({biz.name})")).fetchall()
+                }
+                for column in biz.columns:
+                    if column.name in existing or not (
+                        column.name.startswith("gst_") or column.name == "specified_premises"
+                    ):
+                        continue
+                    ddl_type = column.type.compile(dialect=sqlite_engine.dialect)
+                    default = column.server_default.arg
+                    if default == "false":
+                        default = "0"
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE {biz.name} ADD COLUMN {column.name} "
+                            f"{ddl_type} NOT NULL DEFAULT {default}"
+                        )
+                    )
         except Exception as e:
             logger.error("SQLite table creation failed: %s", e)
 

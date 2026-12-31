@@ -97,10 +97,10 @@ export function Sidebar({ collapsed = false, onNavigate }: SidebarProps) {
         {!collapsed && (
           <div className="overflow-hidden">
             <p className="text-sm font-bold text-text-primary leading-none tracking-tight">
-              NiralayOS
+              Niralay Billing
             </p>
             <p className="text-[10px] text-text-secondary mt-0.5 font-medium tracking-wide uppercase">
-              Hospitality Platform
+              Hotel Management Platform
             </p>
           </div>
         )}

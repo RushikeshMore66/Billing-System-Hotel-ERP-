@@ -80,6 +80,7 @@ class ReservationService:
             select(Reservation).where(Reservation.is_active.is_(True))
         ).all()
         live = [r for r in rows if r.status not in (ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW)]
+        departures = metrics.checkout_days(self._db, live)
         trend: list[ReservationTrendPoint] = []
         for i in range(7):
             day = week_start + timedelta(days=i)
@@ -88,7 +89,7 @@ class ReservationService:
                     date=day,
                     new_reservations=sum(1 for r in rows if r.created_at is not None and r.created_at.date() == day),
                     check_ins=sum(1 for r in live if r.check_in_date == day),
-                    check_outs=sum(1 for r in live if r.check_out_date == day),
+                    check_outs=departures.count(day),
                 )
             )
         return trend

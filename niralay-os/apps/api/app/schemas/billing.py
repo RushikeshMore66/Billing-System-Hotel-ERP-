@@ -46,6 +46,37 @@ class BillItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class BillPreviewItem(BaseModel):
+    item_type: str
+    description: str
+    quantity: Decimal
+    unit_price: Decimal
+    discount_pct: Decimal
+    tax_rate: Decimal
+    amount: Decimal
+    tax_amount: Decimal
+    total: Decimal
+
+
+class BillPreview(BaseModel):
+    items: list[BillPreviewItem]
+    subtotal: Decimal
+    tax_amount: Decimal
+    total_amount: Decimal
+
+
+class RoomSlab(BaseModel):
+    up_to: Optional[float] = None
+    rate: float
+
+
+class GstRatesOut(BaseModel):
+    specified_premises: bool
+    restaurant_rate: float
+    room_slabs: list[RoomSlab]
+    rates: list[float]
+
+
 # ---------------------------------------------------------------------------
 # Payment
 # ---------------------------------------------------------------------------

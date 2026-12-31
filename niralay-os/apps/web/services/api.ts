@@ -131,6 +131,8 @@ export interface Reservation {
   guest_id: number;
   room_id?: number;
   room_type_id: number;
+  room_number?: string;
+  room_type_name?: string;
   check_in_date: string;
   check_out_date: string;
   nights: number;
@@ -402,6 +404,14 @@ export interface BusinessSettings {
   owner_report_email?: string | null;
   night_audit_time?: string;
   night_audit_enabled?: boolean;
+  gst_room_exempt_limit?: number;
+  gst_room_standard_limit?: number;
+  gst_room_exempt_rate?: number;
+  gst_room_standard_rate?: number;
+  gst_room_premium_rate?: number;
+  gst_restaurant_rate?: number;
+  gst_restaurant_specified_rate?: number;
+  specified_premises?: boolean;
   updated_at: string;
 }
 
@@ -436,6 +446,21 @@ function getAuthHeaders(token?: string | null, isFormData = false): HeadersInit 
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
   };
+}
+
+/** The error message from an API response, including each invalid field. */
+function describeApiError(body: {
+  detail?: unknown;
+  message?: string;
+  details?: Array<{ field?: string | null; message: string }>;
+}): string | undefined {
+  const summary = typeof body?.detail === "string" ? body.detail : body?.message;
+  const fields = (body?.details ?? []).map((d) => {
+    const name = (d.field ?? "").replace(/^(body|query|path)( → )?/, "");
+    return name ? `${name}: ${d.message}` : d.message;
+  });
+  if (fields.length === 0) return summary;
+  return [summary, fields.join("; ")].filter(Boolean).join(" — ");
 }
 
 async function apiFetch<T>(
@@ -539,7 +564,7 @@ async function apiFetch<T>(
     let detail = res.statusText;
     try {
       const body = await res.json();
-      detail = body?.detail ?? body?.message ?? detail;
+      detail = describeApiError(body) ?? detail;
     } catch {
       // ignore parse errors
     }
@@ -938,7 +963,8 @@ export interface BackupInfo {
   database_file?: string | null;
   database_path?: string | null;
   database_size_bytes?: number | null;
-  backup_directory: string;
+  backup_directory: string | null;
+  cloud: boolean;
   restore_supported: boolean;
   backups: Array<{ filename: string; size_bytes: number; created_at: string }>;
 }
@@ -1297,7 +1323,27 @@ export interface Bill {
   created_at: string;
 }
 
+export interface GstRates {
+  specified_premises: boolean;
+  restaurant_rate: number;
+  room_slabs: Array<{ up_to: number | null; rate: number }>;
+  rates: number[];
+}
+
+export interface BillPreview {
+  items: Array<{ tax_rate: number; amount: number; tax_amount: number; total: number }>;
+  subtotal: number;
+  tax_amount: number;
+  total_amount: number;
+}
+
 export const billingApi = {
+  gstRates: () => apiFetch<SuccessResponse<GstRates>>("/billing/gst-rates"),
+  preview: (items: Partial<BillItem>[]) =>
+    apiFetch<SuccessResponse<BillPreview>>("/billing/preview", {
+      method: "POST",
+      body: JSON.stringify(items),
+    }),
   listBills: (params?: {
     search?: string;
     status?: string;
@@ -1493,6 +1539,7 @@ export interface NightSummaryReport {
   total_billed: number;
   total_collected: number;
   total_pending: number;
+  pending_count: number;
   room_revenue: number;
   restaurant_revenue: number;
   other_revenue: number;
@@ -1537,6 +1584,7 @@ export interface NetworkInfo {
   local_urls: string[];
   lan_enabled: boolean;
   port: number;
+  cloud: boolean;
 }
 
 export interface NightEmailResult {

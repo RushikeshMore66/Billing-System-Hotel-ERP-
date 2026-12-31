@@ -169,7 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
           throw err instanceof Error
             ? err
-            : new Error("Failed to verify staff profile in NiralayOS");
+            : new Error("Failed to verify staff profile in Niralay Billing");
         }
       }
 

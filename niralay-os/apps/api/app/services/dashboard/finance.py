@@ -13,6 +13,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.repositories.dashboard import DashboardRepository
+from app.services.dashboard.metrics import outstanding_bills
 from app.schemas.dashboard import (
     CashFlowPoint,
     FinanceWidget,
@@ -53,17 +54,9 @@ class FinanceService:
             monthly_rev = float(monthly_row.total_paid or 0)
 
             # Pending payments (outstanding bills)
-            pending_stmt = select(
-                func.coalesce(func.sum(Bill.amount_due), 0).label("total_due"),
-                func.count(Bill.id).label("count"),
-            ).where(
-                Bill.is_active.is_(True),
-                Bill.status.in_(["issued", "partially_paid"]),
-                Bill.amount_due > 0,
-            )
-            pending_row = self._db.execute(pending_stmt).first()
-            pending_amount = float(pending_row.total_due or 0)
-            pending_count = int(pending_row.count or 0)
+            owed = outstanding_bills(self._db)
+            pending_amount = float(sum(b.amount_due for b in owed))
+            pending_count = len(owed)
 
             # Net profit estimate (using industry COGS ratio of 68%)
             _COGS_RATIO = 0.68
